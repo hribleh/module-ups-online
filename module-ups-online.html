@@ -1010,6 +1010,8 @@ class WasmFullBenchSystem {
     this.bat_v_neg = 412.0;
     this.charge_mode = 'FLOAT';
     this.epo_active = false;
+    this._bat_low_auto_restart = false;
+    this._mains_recover_ms = 0;
     this.pm_inserted = [true, true, true, true, false, false];
     this._pm_hotplug_on_sent = [false, false, false, false, false, false];
     this._sts_to_pm_queue = [];
@@ -1256,27 +1258,74 @@ class WasmFullBenchSystem {
       }
       const thetaGDsp = ((thetaG - omegaG * 0.001 + dthRad) % TWO_PI + TWO_PI) % TWO_PI;
 
-      // Battery charge/discharge coupling (matching full_bench_core.py)
+      // Battery charge/discharge coupling (realistic VRLA knee down to 0% -> triggers real STS 296V BatVolt_Protect_Flag)
       const chgStage = this.charge_mode === 'EQUALIZE' ? 2 : 3;
       this.sts.sts_set_global(2, chgStage);
       let batVP = 0.0, batVN = 0.0;
+      const mainsHealthy = (this.v_mains >= 175.0 && this.v_mains <= 260.0);
       if (this.bat_connected && stsSnap.bat_connected_flag) {
-        const discharging = (stsSnap.sys_run_state === 5) || (this.v_mains < 140.0 && bus.any_inv);
+        const discharging = !this.epo_active && ((stsSnap.sys_run_state === 5) || (this.v_mains < 140.0 && bus.any_inv));
         let targetBv;
         if (discharging) {
-          targetBv = 385.0 + 18.0 * (this.bat_soc_pct / 100.0);
-          this.bat_soc_pct = Math.max(5.0, this.bat_soc_pct - 0.00003 * Math.max(1.0, this.load_kw));
+          // Discharge down to 0% (demo-friendly ~2.9%/s @ 24kW so discharge & low-bat transfer are clearly observable)
+          const disRate = 0.00012 * Math.max(5.0, this.load_kw);
+          this.bat_soc_pct = Math.max(0.0, this.bat_soc_pct - disRate);
+          // Realistic VRLA voltage knee: crosses real STS BatDischarge_ADVolt (296V) around ~2.5% SOC
+          if (this.bat_soc_pct > 15.0) {
+            targetBv = 350.0 + 52.0 * ((this.bat_soc_pct - 15.0) / 85.0);
+          } else {
+            targetBv = 285.0 + 65.0 * (this.bat_soc_pct / 15.0);
+          }
         } else {
+          // Visible charging rate when Mains is healthy: Equalize +1.8%/s, Float +1.0%/s
           targetBv = (chgStage === 2) ? 428.0 : 412.0;
-          if (this.v_mains >= 175.0) {
-            this.bat_soc_pct = Math.min(100.0, this.bat_soc_pct + 0.00001);
+          if (mainsHealthy && !this.epo_active) {
+            const chgRate = (chgStage === 2) ? 0.0018 : 0.0010;
+            this.bat_soc_pct = Math.min(100.0, this.bat_soc_pct + chgRate);
+          } else if (!mainsHealthy) {
+            // Open-circuit resting voltage when idle without mains
+            targetBv = (this.bat_soc_pct > 15.0)
+              ? (355.0 + 50.0 * ((this.bat_soc_pct - 15.0) / 85.0))
+              : (290.0 + 65.0 * (this.bat_soc_pct / 15.0));
           }
         }
-        this.bat_v_pos += (targetBv - this.bat_v_pos) * 0.01;
+        this.bat_v_pos += (targetBv - this.bat_v_pos) * 0.012;
         this.bat_v_neg = this.bat_v_pos;
         this.sts.sts_set_battery(1, this.bat_soc_pct, 1, this.bat_v_pos, this.bat_v_neg, 26);
         batVP = this.bat_v_pos;
         batVN = this.bat_v_neg;
+      }
+
+      // Track battery-low protection trip (Bit 25: batlow_flag) -> Auto-Restart when Mains returns!
+      if (!this.epo_active && (stsSnap.sys_fault_flag & (1 << 25))) {
+        this._bat_low_auto_restart = true;
+        this._mains_recover_ms = 0;
+      }
+      if (this._bat_low_auto_restart && !this.epo_active) {
+        if (mainsHealthy && this.bat_v_pos >= 340.0) {
+          this._mains_recover_ms += 1;
+          if (this._mains_recover_ms >= 2000) {
+            this._bat_low_auto_restart = false;
+            this._mains_recover_ms = 0;
+            // Clear BatVolt_Protect_Flag latch in STS and automatically restart inverter (Auto-Restart)
+            this.sts.sts_hmi_command(5, 0, 0);
+            this.sts.sts_set_global(8, 195); // Self_Detect100ms_Count = 195
+            this.sts.sts_hmi_command(6, 0, 0);
+            this.sts.sts_set_global(0, 0);
+            this.sts.sts_hmi_command(1, 0, 0);
+            this.sts.sts_rs485_compute();
+            for (let k = 0; k < 6; k++) {
+              if (this.pm_inserted[k]) {
+                this._pm_hotplug_on_sent[k] = false;
+                if (this.pm_states[k].fault_flag !== 0 || this.pm_states[k].run_state === 7) {
+                  this.dsps[k].wasm_dsp_init(k + 1, 0);
+                }
+              }
+            }
+          }
+        } else {
+          this._mains_recover_ms = 0;
+        }
       }
 
       const busVTarget = Math.max(bus.v_bus_rms, bus.op_relay_bus_active ? 220.0 : 0.0);
@@ -1465,6 +1514,8 @@ class WasmFullBenchSystem {
       this.sts.sts_rs485_compute();
       this.stepMs(50);
     } else if (act === 'power_off') {
+      this._bat_low_auto_restart = false;
+      this._mains_recover_ms = 0;
       this._pm_hotplug_on_sent = [false, false, false, false, false, false];
       this.sts.sts_hmi_command(6, 0, 0);
       this.sts.sts_set_global(0, 0);
