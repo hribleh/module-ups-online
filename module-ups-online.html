@@ -36,6 +36,33 @@
 
     button { touch-action: manipulation; }
 
+    /* Loading overlay while WASM initializes */
+    #wasmLoader {
+      position: fixed;
+      inset: 0;
+      background: rgba(7, 11, 20, 0.94);
+      z-index: 9999;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      font-family: var(--mono);
+      color: var(--cyan);
+      text-align: center;
+      padding: 20px;
+    }
+    #wasmLoader.hidden { display: none; }
+    .loader-spinner {
+      width: 36px;
+      height: 36px;
+      border: 3px solid #1e2e4a;
+      border-top-color: var(--cyan);
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
     /* 1. 頂部導覽列 */
     .topbar {
       display: flex;
@@ -345,9 +372,6 @@
       border-color: #38bdf8;
       color: #fff;
     }
-    .chip-btn.warn { background: #451a03; border-color: #d97706; color: #fde68a; }
-    .chip-btn.danger { background: #450a0a; border-color: #dc2626; color: #fecaca; }
-    .chip-btn.ok { background: #064e3b; border-color: #10b981; color: #a7f3d0; }
 
     .two-col-mini {
       display: grid;
@@ -547,11 +571,17 @@
 </head>
 <body>
 
+  <!-- WebAssembly 載入畫面 -->
+  <div id="wasmLoader">
+    <div class="loader-spinner"></div>
+    <div id="wasmLoaderTxt">正在載入真實雙晶片 WebAssembly 韌體 (dsPIC33F STS + 6× TMS320F28335 DSP)...</div>
+  </div>
+
   <!-- 1. 頂部導覽列 (已移除單元 1/2/3，僅保留 Module UPS Online 與 PLL 教學) -->
   <header class="topbar">
     <div class="brand">
-      <div class="brand-title">🚀 Module UPS Online — UPS 整機雙韌體虛擬硬體整合驗證台</div>
-      <div class="brand-sub">Microchip dsPIC33FJ128MC708A (STS) ⇄ Virtual CAN Bus ⇄ 6× TI TMS320F28335 20kVA DSP 線上互動模擬台</div>
+      <div class="brand-title">🚀 Module UPS Online — UPS 整機雙韌體虛擬硬體整合驗證台 (WASM 真實韌體版)</div>
+      <div class="brand-sub">Microchip dsPIC33FJ128MC708A (STS.wasm) ⇄ Virtual CAN Bus ⇄ 6× TI TMS320F28335 20kVA (DSP.wasm) 實時閉環耦合</div>
     </div>
     <nav class="nav-links">
       <a href="module-ups-online.html" class="nav-btn active">🚀 Module UPS Online</a>
@@ -627,7 +657,7 @@
               <span class="slider-val" id="valDeltaTheta">0°</span>
             </div>
             <input type="range" id="rngDeltaTheta" min="-180" max="180" step="1" value="0"
-                   oninput="dragStart(this); document.getElementById('valDeltaTheta').textContent=this.value+'°'; sendSignal()"
+                   oninput="dragStart(this); document.getElementById('valDeltaTheta').textContent=this.value+'°'"
                    onchange="dragEnd(this); sendSignal()" />
             <div class="mini-btns">
               <button class="chip-btn" onclick="setDeltaTheta(0)">0°</button>
@@ -643,21 +673,21 @@
             <div>
               <div class="slider-head"><span>旁路 Vbyp</span><span class="slider-val" id="valVbyp">220 V</span></div>
               <input type="range" id="rngVbyp" min="0" max="280" step="1" value="220"
-                     oninput="dragStart(this); document.getElementById('valVbyp').textContent=this.value+' V'; sendSignal()"
+                     oninput="dragStart(this); document.getElementById('valVbyp').textContent=this.value+' V'"
                      onchange="dragEnd(this); sendSignal()" />
               <div class="slider-head" style="margin-top:2px;"><span>旁路 fbyp</span><span class="slider-val" id="valFbyp">50.0 Hz</span></div>
               <input type="range" id="rngFbyp" min="45" max="65" step="0.1" value="50.0"
-                     oninput="dragStart(this); document.getElementById('valFbyp').textContent=Number(this.value).toFixed(1)+' Hz'; sendSignal()"
+                     oninput="dragStart(this); document.getElementById('valFbyp').textContent=Number(this.value).toFixed(1)+' Hz'"
                      onchange="dragEnd(this); sendSignal()" />
             </div>
             <div>
               <div class="slider-head"><span>市電 Vmains</span><span class="slider-val" id="valVmains">220 V</span></div>
               <input type="range" id="rngVmains" min="0" max="280" step="1" value="220"
-                     oninput="dragStart(this); document.getElementById('valVmains').textContent=this.value+' V'; sendSignal()"
+                     oninput="dragStart(this); document.getElementById('valVmains').textContent=this.value+' V'"
                      onchange="dragEnd(this); sendSignal()" />
               <div class="slider-head" style="margin-top:2px;"><span>市電 fmains</span><span class="slider-val" id="valFmains">50.0 Hz</span></div>
               <input type="range" id="rngFmains" min="45" max="65" step="0.1" value="50.0"
-                     oninput="dragStart(this); document.getElementById('valFmains').textContent=Number(this.value).toFixed(1)+' Hz'; sendSignal()"
+                     oninput="dragStart(this); document.getElementById('valFmains').textContent=Number(this.value).toFixed(1)+' Hz'"
                      onchange="dragEnd(this); sendSignal()" />
             </div>
           </div>
@@ -669,7 +699,7 @@
               <span class="slider-val" id="valLoadKw">24.0 kW</span>
             </div>
             <input type="range" id="rngLoadKw" min="0" max="90" step="0.5" value="24"
-                   oninput="dragStart(this); document.getElementById('valLoadKw').textContent=Number(this.value).toFixed(1)+' kW'; sendSignal()"
+                   oninput="dragStart(this); document.getElementById('valLoadKw').textContent=Number(this.value).toFixed(1)+' kW'"
                    onchange="dragEnd(this); sendSignal()" />
           </div>
         </section>
@@ -812,9 +842,10 @@
 
 <script>
 /* ============================================================================
- * Pure Frontend Standalone Dual-Firmware UPS Simulation Engine
- * Reproduces STS (dsPIC33FJ128MC708A) + 6x 20kVA Power Modules (TMS320F28335)
- * + Virtual CAN Bus + 4kHz Oscilloscope + Single-Trigger Edge Capture
+ * 1:1 WebAssembly Dual-Firmware Coupled Runner (Port of full_bench_core.py)
+ * Runs REAL Microchip dsPIC33FJ128MC708A STS C firmware (sts_firmware.wasm)
+ * coupled with 6 isolated instances of REAL TI TMS320F28335 DSP C firmware
+ * (dsp_firmware.wasm) directly in the browser!
  * ============================================================================ */
 
 const SYS_STATE_NAMES = {
@@ -838,53 +869,130 @@ const DSP_RUN_STATES = {
 };
 
 const SQRT2 = Math.SQRT2;
-const TWO_PI = 2 * Math.PI;
+const TWO_PI = 2.0 * Math.PI;
 
-function wrapAngleRad(a) {
-  let r = a % TWO_PI;
-  if (r < 0) r += TWO_PI;
-  return r;
-}
+function hex2(b) { return (b & 0xFF).toString(16).toUpperCase().padStart(2, '0'); }
+function hex3(v) { return (v & 0xFFF).toString(16).toUpperCase().padStart(3, '0'); }
 
-function angleDiffRad(a, b) {
-  let d = (a - b) % TWO_PI;
-  if (d > Math.PI) d -= TWO_PI;
-  if (d < -Math.PI) d += TWO_PI;
-  return d;
-}
+class WasmFullBenchSystem {
+  constructor(stsInst, dspInsts) {
+    this.sts = stsInst.exports;
+    this.dsps = dspInsts.map(inst => inst.exports);
+    this.stsOutPtr = this.sts.sts_get_out_ptr();
+    this.stsCanPtr = this.sts.sts_get_can_buf_ptr();
+    this.dspOutPtrs = this.dsps.map(d => d.dsp_get_out_ptr());
+    this.dspCanPtrs = this.dsps.map(d => d.dsp_get_can_buf_ptr());
 
-function makePm(id, inserted) {
-  return {
-    id,
-    inserted,
-    is_master: false,
-    run_state: inserted ? 2 : 0, // 2 = WAITING
-    starting_ms: 0,
-    soft_finish_ms: 0,
-    vdc_pos: inserted ? 400.0 : 0.0,
-    vdc_neg: inserted ? 400.0 : 0.0,
-    v_inv_rms: 0.0,
-    v_inv_ref: 220.0,
-    freq_inv_hz: 50.0,
-    pll_freq_hz: 50.0,
-    theta_rad: 0.0,
-    pll_ok: false,
-    pll_lock_ms: 0,
-    inv_soft_starting: false,
-    inv_rly_closed: false,
-    i_out_rms: 0.0,
-    load_pct: 0.0,
-    fault_flag: 0,
-    warning_flag: 0,
-    hotplug_on_sent: false,
-    v_inv_sub4: [0, 0, 0, 0],
-  };
-}
+    this._scope1Len = 640; // 160 ms @ 4 kHz
+    this.selected_pm = 1;
+    this.speed_mult = 1.0;
 
-class FullBenchSimEngine {
-  constructor() {
-    this.scope1Len = 640; // 160ms @ 4kHz
     this.reset();
+  }
+
+  _stsOut() { return new Float64Array(this.sts.memory.buffer, this.stsOutPtr, 40); }
+  _stsCan() { return new Uint8Array(this.sts.memory.buffer, this.stsCanPtr, 16); }
+  _dspOut(k) { return new Float64Array(this.dsps[k].memory.buffer, this.dspOutPtrs[k], 36); }
+  _dspCan(k) { return new Uint8Array(this.dsps[k].memory.buffer, this.dspCanPtrs[k], 16); }
+
+  _readStsSnap() {
+    this.sts.sts_read_snapshot();
+    const o = this._stsOut();
+    return {
+      sys_run_state: o[0] | 0,
+      start_stop_set: o[1] | 0,
+      eco_set: o[2] | 0,
+      eco_cnt: o[3] | 0,
+      charge_stage: o[4] | 0,
+      bat_state: o[5] | 0,
+      bat_connected_flag: o[6] | 0,
+      sys_fault_flag: o[7] >>> 0,
+      sys_warn_flag: o[8] >>> 0,
+      sys_state_flag: o[9] >>> 0,
+      byp_scr_phys: o[10] | 0,
+      byp_km_phys: o[11] | 0,
+      inv_scr_phys: o[12] | 0,
+      inv_km_phys: o[13] | 0,
+      op_sw_closed: o[14] | 0,
+      s_sw_closed: o[15] | 0,
+      led_warn: o[16] | 0,
+      led_fault: o[17] | 0,
+      byp_v0: o[18],
+      inp_v0: o[19],
+      inv_v0: o[20],
+      v_load_rms0: o[21],
+      i_load_rms0: o[22],
+      byp_freq: o[23],
+      inv_freq: o[24],
+      bat_v_pos: o[25],
+      bat_v_neg: o[26],
+      bat_soc_pct: o[27],
+      transfer_count: o[28] | 0,
+      last_blackout_ms: o[29],
+      can_joint_ok: o[30] | 0,
+      can_tx_count: o[31] >>> 0,
+      can_rx_count: o[32] >>> 0,
+      th_byp: o[33],
+      th_inv: o[34],
+      th_inp: o[35],
+    };
+  }
+
+  _readDspSnap(k) {
+    this.dsps[k].wasm_dsp_read_snapshot();
+    const o = this._dspOut(k);
+    return {
+      inserted: o[0] | 0,
+      dip_addr: o[1] | 0,
+      is_master: o[2] | 0,
+      run_state: o[3] | 0,
+      starting_state: o[4] | 0,
+      working_mode: o[5] | 0,
+      fault_flag: o[6] >>> 0,
+      warning_flag: o[7] >>> 0,
+      mains_normal: o[8] | 0,
+      pfc_running: o[9] | 0,
+      bus_ready: o[10] | 0,
+      inv_soft_starting: o[11] | 0,
+      inv_enabled: o[12] | 0,
+      pll_ok: o[13] | 0,
+      inv_rly_closed: o[14] | 0,
+      vdc_pos: o[15],
+      vdc_neg: o[16],
+      v_inv_rms_a: o[17],
+      v_inv_ref_rms: o[18],
+      i_out_rms_a: o[19],
+      degree_third: o[20],
+      degree_grid: o[21],
+      freq_inv_hz: o[22],
+      load_pct: o[23],
+      v_inv_sub4: [o[24], o[25], o[26], o[27]],
+      i_out_sub4: [o[28], o[29], o[30], o[31]],
+    };
+  }
+
+  _pushCanToPm(k, stdId, data8, dlc = 8) {
+    const buf = this._dspCan(k);
+    for (let i = 0; i < 8; i++) buf[4 + i] = data8[i] & 0xFF;
+    this.dsps[k].wasm_dsp_push_can_rx(stdId, dlc);
+  }
+
+  _pushCanToSts(stdId, data8) {
+    const buf = this._stsCan();
+    for (let i = 0; i < 8; i++) buf[2 + i] = data8[i] & 0xFF;
+    this.sts.sts_push_can_rx(stdId);
+  }
+
+  _logCan(dir, id, src, cmd, data8) {
+    this._sts_can_log.unshift({
+      ms: this.sim_time_ms,
+      dir,
+      id,
+      src,
+      cmd,
+      data: data8.map(hex2).join(' '),
+    });
+    if (this._sts_can_log.length > 24) this._sts_can_log.pop();
   }
 
   reset() {
@@ -901,69 +1009,35 @@ class FullBenchSimEngine {
     this.bat_v_pos = 412.0;
     this.bat_v_neg = 412.0;
     this.charge_mode = 'FLOAT';
-    this.charge_stage = 3; // 2=EQUALIZE, 3=FLOAT
-    this.selected_pm = 1;
     this.epo_active = false;
-    this.start_stop_set = 0; // 0=OFF (BYP), 1=ON (INV)
-    this.eco_set = 0;
-    this.eco_confirm_cnt = 0;
-    this.eco_accum_ms = 0;
-
-    // STS physical switch state (matching Convert.c & sts_hal.c)
-    this.sys_run_state = 2; // SYSSTATE_BYP
-    this.byp_scr = 0;
-    this.byp_km = 1;
-    this.byp_km_cmd = 1;
-    this.byp_km_timer = 0;
-    this.inv_scr = 0;
-    this.inv_km = 0;
-    this.inv_km_cmd = 0;
-    this.inv_km_timer = 0;
-    this.op_sw = 1;
-    this.transfer_count = 0;
-    this.last_blackout_ms = 0.0;
-    this.ready_to_inv_ms = 0;
-    this.blackout_accum_ms = 0;
-
-    // Active transfer sequencer (Convert.c exact state machine)
-    // { type: 'BYP_TO_INV'|'INV_TO_BYP'|'BYP_TO_INV_FAST', stage: 0, cntBreak: 0, cntClose: 0, fallTime: false, fallCnt: 0 }
-    this.xfer = null;
-
-    // Phases
-    this.theta_byp = 0.0;
-    this.theta_inp = 0.0;
-    this.theta_inv = 0.0;
-    this.v_load_rms = 220.0;
-    this.i_load_rms = 45.5;
-    this.inv_v_bus = 0.0;
-    this.inv_freq_bus = 50.0;
-
-    // CAN telemetry
-    this.can_tx_count = 0;
-    this.can_rx_count = 0;
-    this.can_log = [];
-
-    // 6 PMs (#1..#4 inserted, #5..#6 pulled)
-    this.pms = [
-      makePm(1, true),
-      makePm(2, true),
-      makePm(3, true),
-      makePm(4, true),
-      makePm(5, false),
-      makePm(6, false),
-    ];
-    this.master_pm_id = 1;
-    this.pms[0].is_master = true;
-
-    // 4 kHz scope buffers
+    this.pm_inserted = [true, true, true, true, false, false];
+    this._pm_hotplug_on_sent = [false, false, false, false, false, false];
+    this._sts_to_pm_queue = [];
+    this._sts_can_log = [];
     this._clearScopeBuffers();
-
     this.sim_time_ms = 0;
-    this._logCan('STS->PM', '0x500', 'STS', '0x08', '80 08 10 18 00 00 00 00');
-    this._logCan('PM->STS', '0x608', 'PM#1', '0x50', '01 50 01 02 01 90 00 00');
 
-    // Pre-fill 80ms of steady bypass waveform so Scope 1 is immediately populated on load
-    this.stepMs(80);
+    // Initialize STS firmware in External Real-DSP Coupling Mode
+    this.sts.sts_init(0);
+    this.sts.sts_set_bugfix_mode(1);
+    this.sts.sts_set_external_pm_mode(1);
+    this._applyGridLoadToSts();
+    this.sts.sts_set_switches(1, 0, 0, 0, 0, 0, 0, 0, 0);
+    this.sts.sts_set_battery(1, this.bat_soc_pct, 1, this.bat_v_pos, this.bat_v_neg, 26);
+    this.sts.sts_set_external_bus(0.0, 0.0, 0.0, 50.0, 0.0, 1, 0);
+
+    // Initialize 6 isolated DSP WASM instances
+    this.pm_states = [];
+    for (let k = 0; k < 6; k++) {
+      this.dsps[k].wasm_dsp_init(k + 1, 0);
+      this.pm_states.push(this._readDspSnap(k));
+    }
+
+    // Fast-forward power-on self-check (matching full_bench_core.py reset)
+    this.sts.sts_set_global(8, 190); // Self_Detect100ms_Count = 190
+    this.stepMs(2200);
+
+    // Clear startup transient trigger from pre-boot
     this.scope2_triggered = false;
     this.scope2_armed = true;
     this._scope2_post_cnt = 0;
@@ -971,15 +1045,15 @@ class FullBenchSimEngine {
   }
 
   _clearScopeBuffers() {
-    this.s1_v_byp = [];
-    this.s1_v_inv_bus = [];
-    this.s1_v_load = [];
-    this.s1_i_load = [];
-    this.s1_v_mod = [[], [], [], [], [], []];
-    this.s1_byp_scr = [];
-    this.s1_byp_km = [];
-    this.s1_inv_scr = [];
-    this.s1_inv_km = [];
+    this._s1_v_byp = [];
+    this._s1_v_inv_bus = [];
+    this._s1_v_load = [];
+    this._s1_i_load = [];
+    this._s1_v_mod = [[], [], [], [], [], []];
+    this._s1_byp_scr = [];
+    this._s1_byp_km = [];
+    this._s1_inv_scr = [];
+    this._s1_inv_km = [];
 
     this.scope2_mode = 'live';
     this.scope2_armed = true;
@@ -992,700 +1066,310 @@ class FullBenchSimEngine {
 
   _pushRing(arr, val) {
     arr.push(val);
-    if (arr.length > this.scope1Len) arr.shift();
+    if (arr.length > this._scope1Len) arr.shift();
   }
 
-  _logCan(dir, id, src, cmd, data) {
-    this.can_log.unshift({ ms: this.sim_time_ms, dir, id, src, cmd, data });
-    if (this.can_log.length > 24) this.can_log.pop();
-    if (dir === 'STS->PM') this.can_tx_count++;
-    else this.can_rx_count++;
+  _applyGridLoadToSts() {
+    const vb = this.byp_locked ? this.v_mains : this.v_byp;
+    const fb = this.byp_locked ? this.f_mains : this.f_byp;
+    this.sts.sts_set_grid(
+      this.v_mains, this.v_mains, this.v_mains, this.f_mains, 0,
+      this.byp_locked ? 1 : 0,
+      vb, vb, vb, fb,
+      this.delta_theta_deg, 0
+    );
+    const kwPh = this.load_kw / 3.0;
+    this.sts.sts_set_load(kwPh, kwPh, kwPh, this.load_pf, 0);
   }
 
-  // ---------------- User Actions ----------------
-  handleAction(payload) {
-    const act = payload.action;
-    if (act === 'reset') {
-      this.reset();
-    } else if (act === 'power_on') {
-      if (this.epo_active) this._setEpo(false);
-      this.eco_set = 0;
-      this.eco_confirm_cnt = 0;
-      this.start_stop_set = 1;
-      this.ready_to_inv_ms = 0;
-      this._logCan('STS->PM', '0x500', 'STS', '0x49', '80 49 00 00 00 01 00 00');
-      for (const pm of this.pms) {
-        if (pm.inserted && pm.run_state === 2) {
-          pm.run_state = 3; // STARTING
-          pm.starting_ms = 0;
-          pm.soft_finish_ms = 0;
-          pm.pll_ok = false;
-          pm.pll_lock_ms = 0;
-          // Realistic initial free-running phase offset (~45 deg) so PLL lock-in is visible on Scope 1
-          pm.theta_rad = wrapAngleRad(this.theta_byp + (45.0 * Math.PI) / 180.0);
-          pm.freq_inv_hz = this.byp_locked ? this.f_mains : this.f_byp;
-          pm.pll_freq_hz = pm.freq_inv_hz;
-          pm.hotplug_on_sent = true;
+  _routeVirtualCan1ms(stsSnap) {
+    // 1. Drain TX from every inserted DSP
+    for (let sIdx = 0; sIdx < 6; sIdx++) {
+      if (!this.pm_inserted[sIdx]) continue;
+      while (this.dsps[sIdx].wasm_dsp_pop_can_tx()) {
+        const buf = this._dspCan(sIdx);
+        const stdId = buf[0] | (buf[1] << 8);
+        const dlc = buf[2];
+        const data8 = [buf[4], buf[5], buf[6], buf[7], buf[8], buf[9], buf[10], buf[11]];
+
+        if ((stdId & 0x400) === 0) {
+          if (((stdId & 0x00F8) >> 3) === 0) continue;
+          for (let rIdx = 0; rIdx < 6; rIdx++) {
+            if (rIdx !== sIdx && this.pm_inserted[rIdx]) {
+              this._pushCanToPm(rIdx, stdId, data8, dlc);
+            }
+          }
+        } else {
+          this._pushCanToSts(stdId, data8);
+          const cmd = data8[1];
+          if (cmd !== 0x51 && cmd !== 0x52) {
+            this._logCan('PM->STS', '0x' + hex3(stdId), `PM#${sIdx + 1}`, '0x' + hex2(cmd), data8);
+          }
         }
-      }
-    } else if (act === 'power_off') {
-      this.eco_set = 0;
-      this.eco_confirm_cnt = 0;
-      this.start_stop_set = 0;
-      this.ready_to_inv_ms = 0;
-      this._logCan('STS->PM', '0x500', 'STS', '0x49', '80 49 00 00 00 00 00 00');
-      if (this.inv_km || this.inv_scr) {
-        this._startTransfer('INV_TO_BYP', false);
-      }
-      for (const pm of this.pms) {
-        if (pm.inserted) {
-          pm.run_state = 2; // WAITING
-          pm.inv_rly_closed = false;
-          pm.inv_soft_starting = false;
-          pm.soft_finish_ms = 0;
-          pm.pll_lock_ms = 0;
-          pm.v_inv_rms = 0;
-          pm.i_out_rms = 0;
-          pm.load_pct = 0;
-          pm.hotplug_on_sent = false;
-        }
-      }
-    } else if (act === 'bat_equalize') {
-      this.charge_mode = 'EQUALIZE';
-      this.charge_stage = 2;
-      this.bat_v_pos = 428.0;
-      this.bat_v_neg = 428.0;
-      this._logCan('STS->PM', '0x500', 'STS', '0x08', '80 08 10 B8 02 00 00 00');
-    } else if (act === 'bat_float') {
-      this.charge_mode = 'FLOAT';
-      this.charge_stage = 3;
-      this.bat_v_pos = 412.0;
-      this.bat_v_neg = 412.0;
-      this._logCan('STS->PM', '0x500', 'STS', '0x08', '80 08 10 18 03 00 00 00');
-    } else if (act === 'toggle_eco') {
-      if (this.epo_active) return this.getSnapshot();
-      this.eco_set = this.eco_set ? 0 : 1;
-      this.eco_confirm_cnt = 0;
-      this.eco_accum_ms = 0;
-      this._logCan('STS->PM', '0x500', 'STS', '0x0E', `80 0E 00 0${this.eco_set} 00 00 00 00`);
-      if (!this.eco_set && this.start_stop_set === 1 && (this.byp_km || this.byp_scr)) {
-        // Exit ECO back to INV if PMs ready
-        const closedCnt = this.pms.filter(p => p.inserted && p.inv_rly_closed).length;
-        if (closedCnt > 0) this._startTransfer('BYP_TO_INV', false);
-      }
-    } else if (act === 'epo') {
-      this._setEpo(!!payload.trigger);
-    } else if (act === 'insert_pm') {
-      const idx = (payload.pm_id || 1) - 1;
-      if (idx >= 0 && idx < 6) {
-        const pm = makePm(idx + 1, true);
-        pm.vdc_pos = 120.0;
-        pm.vdc_neg = 120.0;
-        pm.theta_rad = wrapAngleRad(this.theta_inv + (Math.random() - 0.5) * 0.6);
-        this.pms[idx] = pm;
-        this._logCan('PM->STS', `0x${(0x600 | ((idx + 1) << 3)).toString(16).toUpperCase()}`, `PM#${idx + 1}`, '0x53', `0${idx + 1} 53 01 00 00 00 00 00`);
-        if (this.start_stop_set === 1 && !this.epo_active) {
-          pm.run_state = 3;
-          pm.hotplug_on_sent = true;
-          this._logCan('STS->PM', `0x${(0x700 | ((idx + 1) << 3)).toString(16).toUpperCase()}`, 'STS', '0x49', `${(0x80 | (idx + 1)).toString(16).toUpperCase()} 49 00 00 00 01 00 00`);
-        }
-      }
-    } else if (act === 'remove_pm') {
-      const idx = (payload.pm_id || 1) - 1;
-      if (idx >= 0 && idx < 6) {
-        const wasMaster = this.pms[idx].is_master;
-        this.pms[idx] = makePm(idx + 1, false);
-        this._logCan('PM->STS', `0x${(0x600 | ((idx + 1) << 3)).toString(16).toUpperCase()}`, `PM#${idx + 1}`, '0x5F', `0${idx + 1} 5F 00 00 00 00 00 00`);
-        if (wasMaster) {
-          this._electMaster(true);
-        }
-      }
-    } else if (act === 'set_selected_pm') {
-      if (payload.pm_id >= 1 && payload.pm_id <= 6) {
-        this.selected_pm = payload.pm_id;
-      }
-    } else if (act === 'set_signal') {
-      if (payload.delta_theta_deg !== undefined) this.delta_theta_deg = Number(payload.delta_theta_deg);
-      if (payload.byp_locked !== undefined) this.byp_locked = !!payload.byp_locked;
-      if (payload.v_mains !== undefined) this.v_mains = Number(payload.v_mains);
-      if (payload.f_mains !== undefined) this.f_mains = Number(payload.f_mains);
-      if (payload.v_byp !== undefined) this.v_byp = Number(payload.v_byp);
-      if (payload.f_byp !== undefined) this.f_byp = Number(payload.f_byp);
-      if (payload.load_kw !== undefined) this.load_kw = Math.max(0, Math.min(90, Number(payload.load_kw)));
-    } else if (act === 'set_scope2') {
-      if (payload.mode === 'live' || payload.mode === 'single') {
-        this.scope2_mode = payload.mode;
-      }
-      if (payload.arm || payload.mode === 'live') {
-        this.scope2_armed = true;
-        this.scope2_triggered = false;
-        this.scope2_trigger_reason = '';
-        this._scope2_post_cnt = 0;
-        this._scope2_frozen = null;
       }
     }
-    return this.getSnapshot();
-  }
 
-  _setEpo(active) {
-    this.epo_active = active;
-    if (active) {
-      this.start_stop_set = 0;
-      this.eco_set = 0;
-      this.eco_confirm_cnt = 0;
-      this.ready_to_inv_ms = 0;
-      this.xfer = null;
-      this.byp_scr = 0;
-      this.byp_km = 0;
-      this.byp_km_cmd = 0;
-      this.byp_km_timer = 0;
-      this.inv_scr = 0;
-      this.inv_km = 0;
-      this.inv_km_cmd = 0;
-      this.inv_km_timer = 0;
-      this.op_sw = 0;
-      this.sys_run_state = 3; // FAULT
-      for (const pm of this.pms) {
-        if (pm.inserted) {
-          pm.run_state = 7; // FAULT
-          pm.inv_rly_closed = false;
-          pm.inv_soft_starting = false;
-          pm.soft_finish_ms = 0;
-          pm.v_inv_rms = 0;
-          pm.i_out_rms = 0;
-          pm.load_pct = 0;
+    // 2. Drain TX from STS into queue
+    while (this.sts.sts_pop_can_tx()) {
+      const buf = this._stsCan();
+      const stdId = buf[0] | (buf[1] << 8);
+      const data8 = [buf[2], buf[3], buf[4], buf[5], buf[6], buf[7], buf[8], buf[9]];
+      this._sts_to_pm_queue.push([stdId, data8]);
+      const cmd = data8[1];
+      if (cmd !== 0x49) {
+        this._logCan('STS->PM', '0x' + hex3(stdId), 'STS', '0x' + hex2(cmd), data8);
+      }
+    }
+
+    // Hot-plug / power-on auto-start every 100ms (matching full_bench_core.py)
+    if (stsSnap.start_stop_set === 1 && !this.epo_active && (this.sim_time_ms % 100 === 0)) {
+      const chgV = this.sts.sts_get_global(3) || 4120;
+      const busCtrlFrame = [0x80, 0x08, (chgV >> 8) & 0xFF, chgV & 0xFF, 0, 0, 0, 0];
+      for (let k = 0; k < 6; k++) {
+        if (this.pm_inserted[k] && this.pm_states[k].inserted && this.pm_states[k].run_state === 2) {
+          const target = k + 1;
+          this._pushCanToPm(k, 0x500, busCtrlFrame, 8);
+          const onFrame = [0x80 | target, 0x49, 0, 0, 0, 1, 0, 0];
+          this._pushCanToPm(k, 0x700 | (target << 3), onFrame, 8);
+          if (!this._pm_hotplug_on_sent[k]) {
+            this._pm_hotplug_on_sent[k] = true;
+            this._logCan('STS->PM', '0x' + hex3(0x700 | (target << 3)), 'STS', '0x49', onFrame);
+          }
         }
       }
-      this._logCan('STS->PM', '0x500', 'STS', '0xEE', '80 EE FF FF 00 00 00 00');
+    }
+
+    // 3. Deliver queued STS TX frames
+    while (this._sts_to_pm_queue.length > 0) {
+      const [stdId, data8] = this._sts_to_pm_queue.shift();
+      if ((stdId & 0x700) === 0x700) {
+        const target = (stdId >> 3) & 0x1F;
+        if (target >= 1 && target <= 6 && this.pm_inserted[target - 1]) {
+          this._pushCanToPm(target - 1, stdId, data8, 8);
+        }
+      } else {
+        for (let k = 0; k < 6; k++) {
+          if (this.pm_inserted[k]) {
+            this._pushCanToPm(k, stdId, data8, 8);
+          }
+        }
+      }
+    }
+  }
+
+  _computeBusCoupling(stsSnap) {
+    const closedIdxs = [];
+    const runningIdxs = [];
+    for (let k = 0; k < 6; k++) {
+      if (this.pm_inserted[k]) {
+        if (this.pm_states[k].inv_rly_closed) closedIdxs.push(k);
+        if (this.pm_states[k].run_state === 4) runningIdxs.push(k);
+      }
+    }
+
+    const anyInv = (closedIdxs.length > 0 || runningIdxs.length > 0) ? 1 : 0;
+    let vBusRms = 0.0;
+    let fInv = 50.0;
+    let busThetaRad = null;
+
+    if (closedIdxs.length > 0) {
+      let sumV = 0.0;
+      for (const k of closedIdxs) sumV += this.pm_states[k].v_inv_rms_a;
+      vBusRms = sumV / closedIdxs.length;
+      let masterClosed = closedIdxs[0];
+      for (const k of closedIdxs) {
+        if (this.pm_states[k].is_master) { masterClosed = k; break; }
+      }
+      fInv = this.pm_states[masterClosed].freq_inv_hz;
+      if (fInv < 40.0 || fInv > 70.0) fInv = 50.0;
+      let deg = this.pm_states[masterClosed].degree_third % 1.0;
+      if (deg < 0) deg += 1.0;
+      busThetaRad = deg * TWO_PI;
+    }
+
+    const invConducting = Boolean(stsSnap.inv_scr_phys || stsSnap.inv_km_phys) && Boolean(stsSnap.op_sw_closed);
+    const nClosed = closedIdxs.length;
+    const iShareRms = (invConducting && nClosed > 0 && stsSnap.v_load_rms0 > 10.0)
+      ? (stsSnap.i_load_rms0 / nClosed)
+      : 0.0;
+
+    const vbEff = this.byp_locked ? this.v_mains : this.v_byp;
+    const fbEff = this.byp_locked ? this.f_mains : this.f_byp;
+    let lockedToByp = 0;
+    if (nClosed > 0) {
+      lockedToByp = (vbEff >= 165.0 && vbEff <= 265.0 && fbEff >= 45.0 && fbEff <= 65.0 && Math.abs(fInv - fbEff) <= 0.25) ? 1 : 0;
     } else {
-      this.op_sw = 1;
-      this.byp_km = 1;
-      this.byp_km_cmd = 1;
-      this.byp_km_timer = 0;
-      this.sys_run_state = 2; // BYP
-      for (const pm of this.pms) {
-        if (pm.inserted) {
-          pm.run_state = 2; // WAITING
-          pm.fault_flag = 0;
-        }
-      }
-      this._logCan('STS->PM', '0x500', 'STS', '0x01', '80 01 00 00 00 00 00 00');
+      lockedToByp = (vbEff >= 165.0 && vbEff <= 265.0 && fbEff >= 45.0 && fbEff <= 65.0) ? 1 : 0;
     }
-  }
 
-  _electMaster(logChange = false) {
-    let newMaster = 0;
-    for (const pm of this.pms) {
-      pm.is_master = false;
-      if (pm.inserted && newMaster === 0) {
-        newMaster = pm.id;
-      }
-    }
-    if (newMaster > 0) {
-      this.pms[newMaster - 1].is_master = true;
-    }
-    if (logChange && newMaster !== this.master_pm_id && newMaster > 0) {
-      this._logCan('PM->STS', `0x${(0x600 | (newMaster << 3)).toString(16).toUpperCase()}`, `PM#${newMaster}`, '0x5A', `0${newMaster} 5A 01 00 00 00 00 00`);
-    }
-    this.master_pm_id = newMaster;
-  }
-
-  _isSyncOk() {
-    const phDiffDeg = Math.abs((angleDiffRad(this.theta_inv, this.theta_byp) * 180.0) / Math.PI);
-    return Math.abs(this.delta_theta_deg) <= 8.0 && phDiffDeg <= 8.0;
-  }
-
-  _startTransfer(type, fastEco = false) {
-    const realType = (type === 'BYP_TO_INV' && fastEco) ? 'BYP_TO_INV_FAST' : type;
-    if (this.xfer && this.xfer.type === realType) return;
-    const syncOk = this._isSyncOk();
-    this.xfer = {
-      type: realType,
-      cntBreak: 0,
-      cntClose: 0,
-      fallTime: (realType === 'INV_TO_BYP' && !syncOk),
-      fallCnt: 0,
+    return {
+      v_bus_rms: vBusRms,
+      f_inv: fInv,
+      bus_theta_rad: busThetaRad,
+      any_inv: anyInv,
+      op_relay_bus_active: nClosed > 0 ? 1 : 0,
+      i_share_rms: iShareRms,
+      locked_to_byp: lockedToByp,
     };
-    this.blackout_accum_ms = 0;
-    this.transfer_count++;
   }
 
-  // ---------------- 1ms Coupled Step ----------------
   stepMs(totalMs) {
-    const steps = Math.max(1, Math.min(260, Math.round(totalMs)));
+    const steps = Math.max(0, Math.round(totalMs));
+    const phiLoad = Math.acos(Math.max(0.1, Math.min(1.0, this.load_pf)));
+
     for (let s = 0; s < steps; s++) {
-      this._step1ms();
+      let stsSnap = this._readStsSnap();
+      const bus = this._computeBusCoupling(stsSnap);
+      this.sts.sts_set_external_bus(
+        bus.v_bus_rms, bus.v_bus_rms, bus.v_bus_rms,
+        bus.f_inv, 0.0, bus.locked_to_byp, bus.any_inv
+      );
+
+      // INT1ms.c ECO fast-transfer continuous step fix (matching full_bench_core.py)
+      if (stsSnap.sys_run_state === 2 && this.sts.sts_get_global(10) === 1) {
+        this.sts.sts_set_global(10, 0);
+      }
+
+      // Advance real STS C firmware by 1 ms
+      this.sts.sts_step_ms(1);
+      this.sim_time_ms += 1;
+
+      stsSnap = this._readStsSnap();
+      const thetaB = stsSnap.th_byp;
+      let thetaI = stsSnap.th_inv;
+      const thetaG = stsSnap.th_inp;
+
+      const dthRad = (this.delta_theta_deg * Math.PI) / 180.0;
+      if (!bus.any_inv) {
+        thetaI = ((thetaB + dthRad) % TWO_PI + TWO_PI) % TWO_PI;
+      }
+
+      const omegaG = TWO_PI * Math.max(1.0, this.f_mains);
+      const omegaB = TWO_PI * bus.f_inv;
+
+      let thetaIDsp;
+      if (bus.bus_theta_rad !== null) {
+        thetaIDsp = bus.bus_theta_rad;
+        thetaI = ((thetaIDsp + omegaB * 0.001) % TWO_PI + TWO_PI) % TWO_PI;
+      } else {
+        thetaIDsp = ((thetaI - omegaB * 0.001) % TWO_PI + TWO_PI) % TWO_PI;
+      }
+      const thetaGDsp = ((thetaG - omegaG * 0.001 + dthRad) % TWO_PI + TWO_PI) % TWO_PI;
+
+      // Battery charge/discharge coupling (matching full_bench_core.py)
+      const chgStage = this.charge_mode === 'EQUALIZE' ? 2 : 3;
+      this.sts.sts_set_global(2, chgStage);
+      let batVP = 0.0, batVN = 0.0;
+      if (this.bat_connected && stsSnap.bat_connected_flag) {
+        const discharging = (stsSnap.sys_run_state === 5) || (this.v_mains < 140.0 && bus.any_inv);
+        let targetBv;
+        if (discharging) {
+          targetBv = 385.0 + 18.0 * (this.bat_soc_pct / 100.0);
+          this.bat_soc_pct = Math.max(5.0, this.bat_soc_pct - 0.00003 * Math.max(1.0, this.load_kw));
+        } else {
+          targetBv = (chgStage === 2) ? 428.0 : 412.0;
+          if (this.v_mains >= 175.0) {
+            this.bat_soc_pct = Math.min(100.0, this.bat_soc_pct + 0.00001);
+          }
+        }
+        this.bat_v_pos += (targetBv - this.bat_v_pos) * 0.01;
+        this.bat_v_neg = this.bat_v_pos;
+        this.sts.sts_set_battery(1, this.bat_soc_pct, 1, this.bat_v_pos, this.bat_v_neg, 26);
+        batVP = this.bat_v_pos;
+        batVN = this.bat_v_neg;
+      }
+
+      const busVTarget = Math.max(bus.v_bus_rms, bus.op_relay_bus_active ? 220.0 : 0.0);
+
+      // Advance all 6 isolated real DSP C firmware instances by 1 ms
+      for (let k = 0; k < 6; k++) {
+        this.dsps[k].wasm_dsp_step_1ms_coupled(
+          this.pm_inserted[k] ? 1 : 0,
+          k + 1,
+          this.v_mains, omegaG, thetaGDsp,
+          busVTarget, omegaB, thetaIDsp,
+          bus.i_share_rms, phiLoad,
+          batVP, batVN,
+          bus.op_relay_bus_active
+        );
+      }
+
+      // Route virtual CAN frames between real STS & 6x real DSPs
+      stsSnap = this._readStsSnap();
+      this._routeVirtualCan1ms(stsSnap);
+      for (let k = 0; k < 6; k++) {
+        this.pm_states[k] = this._readDspSnap(k);
+      }
+
+      this._recordScopeSample1ms(stsSnap, thetaB, thetaI, bus.v_bus_rms);
     }
   }
 
-  _step1ms() {
-    this.sim_time_ms += 1;
-    const dt = 0.001;
+  _recordScopeSample1ms(stsSnap, thetaB, thetaI, vInvBusRms) {
+    const vbRms = this.byp_locked ? this.v_mains : this.v_byp;
+    const fbEff = this.byp_locked ? this.f_mains : this.f_byp;
+    const omegaB = TWO_PI * Math.max(1.0, fbEff);
+    const fInvEst = stsSnap.inv_freq >= 350 ? (stsSnap.inv_freq / 10.0) : fbEff;
+    const omegaI = TWO_PI * Math.max(1.0, fInvEst);
+    const phiLoad = Math.acos(Math.max(0.1, Math.min(1.0, this.load_pf)));
+    const iRms = stsSnap.i_load_rms0;
 
-    const vb_eff = this.byp_locked ? this.v_mains : this.v_byp;
-    const fb_eff = this.byp_locked ? this.f_mains : this.f_byp;
-    const mainsOk = this.v_mains >= 165.0 && this.v_mains <= 260.0 && this.f_mains >= 45.5 && this.f_mains <= 64.5;
-    const bypOk = vb_eff >= 180.0 && vb_eff <= 255.0 && fb_eff >= 47.0 && fb_eff <= 63.0;
-
-    // 1. Elect Master PM
-    this._electMaster(false);
-
-    // 2. Snapshot same-timestamp reference angles BEFORE advancing by dt (prevents 1ms = 18deg lead offset!)
-    const theta_inp_old = this.theta_inp;
-    const theta_byp_old = this.theta_byp;
-    const masterPm = this.master_pm_id > 0 ? this.pms[this.master_pm_id - 1] : null;
-    const master_theta_old = (masterPm && masterPm.inserted) ? masterPm.theta_rad : theta_byp_old;
-    const master_freq_old = (masterPm && masterPm.inserted) ? masterPm.freq_inv_hz : (bypOk ? fb_eff : 50.0);
-
-    const omega_inp = TWO_PI * Math.max(1.0, this.f_mains);
-    const omega_byp = TWO_PI * Math.max(1.0, fb_eff);
-    this.theta_inp = wrapAngleRad(this.theta_inp + omega_inp * dt);
-    this.theta_byp = wrapAngleRad(this.theta_byp + omega_byp * dt);
-
-    // Target PLL reference for Master PM at t_old and t_new
-    const dthRad = (this.delta_theta_deg * Math.PI) / 180.0;
-    const refFreq = bypOk ? fb_eff : (mainsOk ? this.f_mains : 50.0);
-    const refThetaOld = wrapAngleRad((bypOk ? theta_byp_old : theta_inp_old) + dthRad);
-    const refThetaNew = wrapAngleRad((bypOk ? this.theta_byp : this.theta_inp) + dthRad);
-
-    // 3. Battery dynamics
-    const anyInvClosedPre = this.pms.some(p => p.inserted && p.inv_rly_closed);
-    const discharging = !this.epo_active && !mainsOk && anyInvClosedPre;
-    if (this.bat_connected) {
-      if (discharging) {
-        const targetBv = 385.0 + 18.0 * (this.bat_soc_pct / 100.0);
-        this.bat_soc_pct = Math.max(5.0, this.bat_soc_pct - 0.00003 * Math.max(1.0, this.load_kw));
-        this.bat_v_pos += (targetBv - this.bat_v_pos) * 0.01;
-      } else {
-        const targetBv = this.charge_mode === 'EQUALIZE' ? 428.0 : 412.0;
-        if (mainsOk) this.bat_soc_pct = Math.min(100.0, this.bat_soc_pct + 0.00001);
-        this.bat_v_pos += (targetBv - this.bat_v_pos) * 0.01;
-      }
-      this.bat_v_neg = this.bat_v_pos;
+    const closedIdxs = [];
+    for (let k = 0; k < 6; k++) {
+      if (this.pm_inserted[k] && this.pm_states[k].inv_rly_closed) closedIdxs.push(k);
     }
+    const bypCond = Boolean(stsSnap.byp_scr_phys || stsSnap.byp_km_phys || stsSnap.s_sw_closed);
+    const invCond = Boolean(stsSnap.inv_scr_phys || stsSnap.inv_km_phys) && (closedIdxs.length > 0 || stsSnap.inv_v0 > 100);
 
-    // 4. Advance 6x Power Module DSP state machines (matching User_Task_List.c & User_Adc.c)
-    const onlineCnt = this.pms.filter(p => p.inserted).length;
-    const capKva = onlineCnt * 20.0;
-    const loadKva = this.load_kw / Math.max(0.1, this.load_pf);
-    const sysLoadPct = capKva > 0 ? (loadKva / capKva) * 100.0 : 0.0;
-
-    // Critically-damped Type-2 PLL gains (wn = 2.2 rad/s, zeta = 0.9 -> smooth lock to 0.00deg, zero ringing)
-    const PLL_KP = (2.0 * 0.9 * 2.2) / TWO_PI;
-    const PLL_KI = (2.2 * 2.2) / TWO_PI;
-
-    let closedPms = [];
-    for (const pm of this.pms) {
-      if (!pm.inserted) {
-        pm.v_inv_sub4 = [0, 0, 0, 0];
-        continue;
-      }
-
-      const busTarget = (mainsOk || this.bat_v_pos > 350) ? 400.0 : 0.0;
-      if (this.epo_active) {
-        pm.vdc_pos += (0 - pm.vdc_pos) * 0.02;
-        pm.vdc_neg = pm.vdc_pos;
-        pm.v_inv_rms = 0;
-        pm.inv_rly_closed = false;
-        pm.inv_soft_starting = false;
-        pm.pll_ok = false;
-        pm.pll_lock_ms = 0;
-        pm.v_inv_sub4 = [0, 0, 0, 0];
-        continue;
-      }
-
-      pm.vdc_pos += (busTarget - pm.vdc_pos) * 0.005;
-      pm.vdc_neg = pm.vdc_pos;
-
-      // Auto-start hotplugged PM if system is ON
-      if (this.start_stop_set === 1 && pm.run_state === 2) {
-        pm.run_state = 3;
-        pm.starting_ms = 0;
-        pm.soft_finish_ms = 0;
-        pm.pll_ok = false;
-        pm.pll_lock_ms = 0;
-        pm.pll_freq_hz = refFreq;
-        pm.freq_inv_hz = refFreq;
-      }
-
-      // Same-timestamp PLL reference: Master tracks Bypass/Mains (+ delta_theta_deg); Slaves track Master
-      const pllTargetThetaOld = pm.is_master ? refThetaOld : master_theta_old;
-      const pllTargetFreq = pm.is_master ? refFreq : master_freq_old;
-
-      if (pm.run_state === 2) {
-        // WAITING
-        pm.v_inv_rms = Math.max(0, pm.v_inv_rms - 0.8);
-        pm.inv_soft_starting = false;
-        pm.inv_rly_closed = false;
-        pm.soft_finish_ms = 0;
-        pm.freq_inv_hz = refFreq;
-        pm.pll_freq_hz = refFreq;
-        pm.theta_rad = refThetaNew;
-        pm.pll_ok = mainsOk || bypOk;
-      } else if (pm.run_state === 3) {
-        // STARTING (DC bus precharge + relay check ~1.0s)
-        pm.starting_ms += 1;
-        pm.v_inv_rms = 0;
-        pm.inv_soft_starting = false;
-        pm.inv_rly_closed = false;
-        pm.pll_ok = false;
-        pm.pll_lock_ms = 0;
-        pm.pll_freq_hz = refFreq;
-        pm.freq_inv_hz = refFreq;
-        // Free-running at nominal freq until inverter soft-start enables
-        pm.theta_rad = wrapAngleRad(pm.theta_rad + TWO_PI * pm.freq_inv_hz * dt);
-        if (pm.starting_ms >= 1000 && pm.vdc_pos >= 375.0) {
-          pm.run_state = 4; // INVRUNNING (soft-start phase)
-          pm.inv_soft_starting = true;
-          pm.soft_finish_ms = 0;
-        }
-      } else if (pm.run_state === 4) {
-        // INVRUNNING:
-        // 1) Critically-damped Type-2 PLL compared at SAME timestamp (converges cleanly to 0.00 deg)
-        const pErr = angleDiffRad(pllTargetThetaOld, pm.theta_rad);
-        pm.pll_freq_hz = Math.max(44.0, Math.min(66.0, pm.pll_freq_hz + PLL_KI * pErr * dt));
-        const pTerm = Math.max(-1.5, Math.min(1.5, PLL_KP * pErr));
-        const instFreq = Math.max(44.0, Math.min(66.0, pm.pll_freq_hz + pTerm));
-        pm.freq_inv_hz = instFreq;
-        pm.theta_rad = wrapAngleRad(pm.theta_rad + TWO_PI * instFreq * dt);
-
-        if (Math.abs(pErr) < (4.0 * Math.PI) / 180.0 && Math.abs(pm.freq_inv_hz - pllTargetFreq) < 0.4) {
-          pm.pll_lock_ms = Math.min(500, pm.pll_lock_ms + 1);
-          if (pm.pll_lock_ms >= 350) pm.pll_ok = true;
-        } else {
-          pm.pll_lock_ms = Math.max(0, pm.pll_lock_ms - 2);
-          if (Math.abs(pErr) > (8.0 * Math.PI) / 180.0) pm.pll_ok = false;
-        }
-
-        // 2) Authentic DSP Soft-Start Ramp: INVSOFTSTART_STEP = 1V / 20ms = 0.05 V/ms (4.4s from 0 -> 220V)
-        if (pm.v_inv_rms < pm.v_inv_ref - 0.5) {
-          pm.v_inv_rms = Math.min(pm.v_inv_ref, pm.v_inv_rms + 0.05);
-          pm.inv_soft_starting = true;
-          pm.soft_finish_ms = 0;
-        } else {
-          pm.v_inv_rms = pm.v_inv_ref;
-          // Authentic SoftStart_Finish_Delay: hold at 220V while confirming PLL lock (~1.5s)
-          if (pm.pll_ok) {
-            pm.soft_finish_ms += 1;
-          }
-          if (pm.soft_finish_ms >= 1500) {
-            pm.inv_soft_starting = false;
-            if (!pm.inv_rly_closed) {
-              pm.inv_rly_closed = true;
-              this._logCan('PM->STS', `0x${(0x600 | (pm.id << 3)).toString(16).toUpperCase()}`, `PM#${pm.id}`, '0x51', `0${pm.id} 51 04 01 DC 00 00 00`);
-            }
-          } else {
-            pm.inv_soft_starting = true;
-          }
-        }
-      }
-
-      // 4x 250us sub-samples for this PM
-      const pmOmega = TWO_PI * pm.freq_inv_hz;
-      for (let sub = 0; sub < 4; sub++) {
-        const dtBack = (3 - sub) * 0.00025;
-        pm.v_inv_sub4[sub] = pm.v_inv_rms * SQRT2 * Math.sin(pm.theta_rad - pmOmega * dtBack);
-      }
-
-      if (pm.inv_rly_closed) closedPms.push(pm);
-    }
-
-    // 5. Inverter bus voltage & phase driven by Master PM
-    if (closedPms.length > 0) {
-      this.inv_v_bus = closedPms.reduce((acc, p) => acc + p.v_inv_rms, 0) / closedPms.length;
-      const busMaster = closedPms.find(p => p.is_master) || closedPms[0];
-      this.theta_inv = busMaster.theta_rad;
-      this.inv_freq_bus = busMaster.freq_inv_hz;
-    } else if (masterPm && masterPm.inserted && masterPm.run_state === 4) {
-      this.inv_v_bus = 0.0;
-      this.theta_inv = masterPm.theta_rad;
-      this.inv_freq_bus = masterPm.freq_inv_hz;
-    } else {
-      this.inv_v_bus = 0.0;
-      this.theta_inv = refThetaNew;
-      this.inv_freq_bus = refFreq;
-    }
-
-    const syncOk = this._isSyncOk();
-
-    // 6. STS Transfer & Mode State Machine (Exact Convert.c & Job32ms.c logic)
-    if (!this.epo_active) {
-      // Update physical KM contactors with 3ms mechanical open/close travel time
-      const KM_MECH_MS = 3;
-      if (this.byp_km_cmd !== this.byp_km) {
-        this.byp_km_timer += 1;
-        if (this.byp_km_timer >= KM_MECH_MS) {
-          this.byp_km = this.byp_km_cmd;
-          this.byp_km_timer = 0;
-        }
-      } else {
-        this.byp_km_timer = 0;
-      }
-      if (this.inv_km_cmd !== this.inv_km) {
-        this.inv_km_timer += 1;
-        if (this.inv_km_timer >= KM_MECH_MS) {
-          this.inv_km = this.inv_km_cmd;
-          this.inv_km_timer = 0;
-        }
-      } else {
-        this.inv_km_timer = 0;
-      }
-
-      // ReadyToInv confirmation (~300ms after INV_RLY closes)
-      if (closedPms.length > 0 && this.inv_v_bus >= 200.0) {
-        this.ready_to_inv_ms = Math.min(350, this.ready_to_inv_ms + 1);
-      } else {
-        this.ready_to_inv_ms = 0;
-      }
-      const readyToInv = this.ready_to_inv_ms >= 300;
-
-      // Automatic transfer triggers (Job32ms.c:1926 — MUST have syncOk for BYP -> INV!)
-      if (this.xfer === null) {
-        if (this.start_stop_set === 1) {
-          const severeOverload = sysLoadPct > 130.0 && bypOk;
-          if (severeOverload && (this.inv_km || this.inv_scr)) {
-            this._startTransfer('INV_TO_BYP', false);
-          } else if (this.eco_set === 1) {
-            const ecoHealthy = vb_eff >= 188.0 && vb_eff <= 248.0 && fb_eff >= 48.0 && fb_eff <= 52.0 && syncOk;
-            if (this.inv_km && !this.byp_km) {
-              if (ecoHealthy) {
-                this.eco_accum_ms += 1;
-                if (this.eco_accum_ms >= 30) {
-                  this.eco_accum_ms = 0;
-                  this.eco_confirm_cnt = Math.min(100, this.eco_confirm_cnt + 1);
-                }
-                if (this.eco_confirm_cnt >= 100) {
-                  this._startTransfer('INV_TO_BYP', false);
-                }
-              } else {
-                this.eco_confirm_cnt = 0;
-                this.eco_accum_ms = 0;
-              }
-            } else if (this.byp_km && !this.inv_km) {
-              // Currently on ECO Bypass: if bypass fails -> BYP_to_INV_Fast()!
-              if (!ecoHealthy && readyToInv) {
-                this.eco_confirm_cnt = 0;
-                this._startTransfer('BYP_TO_INV', true);
-              }
-            } else if (readyToInv && syncOk && !this.inv_km && !this.byp_km) {
-              this._startTransfer('BYP_TO_INV', false);
-            }
-          } else {
-            // Normal Online mode: Job32ms.c requires ReadyToInv && NORMAL == SyncErr!
-            this.eco_confirm_cnt = 0;
-            if (readyToInv && syncOk && (this.byp_km || this.byp_scr) && !this.inv_km && !severeOverload) {
-              this._startTransfer('BYP_TO_INV', false);
-            } else if (closedPms.length === 0 && (this.inv_km || this.inv_scr)) {
-              this._startTransfer('INV_TO_BYP', false);
-            }
-          }
-        } else {
-          if (this.inv_km || this.inv_scr) {
-            this._startTransfer('INV_TO_BYP', false);
-          }
-        }
-      }
-
-      // Advance exact Convert.c SCR//KM hybrid transfer state machine
-      if (this.xfer) {
-        const x = this.xfer;
-        if (x.type === 'BYP_TO_INV') {
-          // Exact Convert.c BYP_to_INV():
-          // 1) BYP_SCR_ON + BYP_KM_OFF while BYP_KM physically closed
-          if (this.byp_km === 1 && x.cntBreak < 3) {
-            this.byp_scr = 1;
-            this.byp_km_cmd = 0;
-          }
-          // 2) Once BYP_KM physically open, debounce 3ms then BYP_SCR_OFF + INV_SCR_ON + INV_KM_ON
-          if (this.byp_km === 0 && this.byp_km_cmd === 0) {
-            if (x.cntBreak < 3) {
-              x.cntBreak += 1;
-            }
-            if (x.cntBreak >= 3) {
-              this.byp_scr = 0;
-              this.inv_scr = 1;
-              this.inv_km_cmd = 1;
-              // 3) Once INV_KM physically closed, debounce 3ms then INV_SCR_OFF
-              if (this.inv_km === 1) {
-                x.cntClose += 1;
-                if (x.cntClose >= 3) {
-                  this.inv_scr = 0;
-                  this.last_blackout_ms = this.blackout_accum_ms;
-                  this.xfer = null;
-                }
-              } else {
-                x.cntClose = 0;
-              }
-            }
-          }
-        } else if (x.type === 'INV_TO_BYP') {
-          // Exact Convert.c INV_to_BYP():
-          if (this.inv_km === 1 && x.cntBreak < 3) {
-            if (!x.fallTime) {
-              this.inv_scr = 1; // Synchronous: INV_SCR takes load so INV_KM opens arc-free
-            }
-            this.inv_km_cmd = 0;
-          }
-          if (this.inv_km === 0 && this.inv_km_cmd === 0) {
-            if (x.fallTime && x.fallCnt < 6) {
-              // Asynchronous break-before-make deadtime (~6ms)
-              x.fallCnt += 1;
-            } else {
-              if (x.cntBreak < 3) {
-                x.cntBreak += 1;
-              }
-              if (x.cntBreak >= 3) {
-                this.inv_scr = 0;
-                this.byp_scr = 1;
-                this.byp_km_cmd = 1;
-                if (this.byp_km === 1) {
-                  x.cntClose += 1;
-                  if (x.cntClose >= 3) {
-                    this.byp_scr = 0;
-                    this.last_blackout_ms = this.blackout_accum_ms;
-                    this.xfer = null;
-                  }
-                } else {
-                  x.cntClose = 0;
-                }
-              }
-            }
-          }
-        } else if (x.type === 'BYP_TO_INV_FAST') {
-          // Exact Convert.c BYP_to_INV_Fast():
-          this.byp_scr = 0;
-          this.byp_km_cmd = 0;
-          this.inv_scr = 1;
-          if (this.byp_km === 0 && this.byp_km_cmd === 0) {
-            if (x.cntBreak < 3) x.cntBreak += 1;
-            if (x.cntBreak >= 3) {
-              this.inv_km_cmd = 1;
-            }
-          }
-          if (this.inv_km === 1) {
-            x.cntClose += 1;
-            if (x.cntClose >= 3) {
-              this.inv_scr = 0;
-              this.last_blackout_ms = this.blackout_accum_ms;
-              this.xfer = null;
-            }
-          } else {
-            x.cntClose = 0;
-          }
-        }
-
-        // Measure actual blackout duration (ms where neither bypass nor inverter path conducts)
-        if (this.xfer && !(this.byp_scr || this.byp_km || this.inv_scr || this.inv_km)) {
-          this.blackout_accum_ms += 1.0;
-        }
-      }
-
-      // System run state code
-      const invPath = (this.inv_scr || this.inv_km) && closedPms.length > 0;
-      const bypPath = (this.byp_scr || this.byp_km);
-      if (invPath) {
-        this.sys_run_state = mainsOk ? 4 : 5; // INPTOINV or BATTOINV
-      } else if (bypPath) {
-        this.sys_run_state = 2; // BYP
-      } else {
-        this.sys_run_state = 1; // STANDBY
-      }
-    }
-
-    // 7. Output Load Voltage & Current Sharing
-    const bypCond = Boolean(this.byp_scr || this.byp_km);
-    const invCond = Boolean((this.inv_scr || this.inv_km) && closedPms.length > 0);
-    if (!this.op_sw) {
-      this.v_load_rms = 0.0;
-    } else if (invCond && !bypCond) {
-      this.v_load_rms = this.inv_v_bus;
-    } else if (bypCond && !invCond) {
-      this.v_load_rms = vb_eff;
-    } else if (bypCond && invCond) {
-      this.v_load_rms = 0.5 * (vb_eff + this.inv_v_bus);
-    } else {
-      this.v_load_rms = 0.0;
-    }
-
-    if (this.v_load_rms > 15.0) {
-      // 3-phase per-phase RMS current: S_3ph / (3 * V_ph)
-      const s_va = (this.load_kw * 1000.0) / Math.max(0.1, this.load_pf);
-      this.i_load_rms = s_va / (3.0 * Math.max(50.0, this.v_load_rms));
-    } else {
-      this.i_load_rms = 0.0;
-    }
-
-    const nClosed = closedPms.length;
-    for (const pm of this.pms) {
-      if (pm.inserted && pm.inv_rly_closed && invCond && nClosed > 0) {
-        pm.i_out_rms = this.i_load_rms / nClosed;
-        pm.load_pct = (loadKva / (nClosed * 20.0)) * 100.0;
-      } else {
-        pm.i_out_rms = 0.0;
-        pm.load_pct = 0.0;
-      }
-    }
-
-    // Periodic CAN heartbeat counter increment
-    if (this.sim_time_ms % 20 === 0) {
-      this.can_tx_count += 1;
-      this.can_rx_count += onlineCnt;
-    }
-
-    // 8. Record 4 kHz Scope Samples & Single-Trigger Edge Detection
-    this._recordScope1ms(vb_eff, fb_eff, bypCond, invCond, closedPms);
-  }
-
-  _recordScope1ms(vb_eff, fb_eff, bypCond, invCond, closedPms) {
-    const omega_b = TWO_PI * Math.max(1.0, fb_eff);
-    const omega_i = TWO_PI * Math.max(1.0, this.inv_freq_bus);
-    const phi_load = Math.acos(Math.max(0.1, Math.min(1.0, this.load_pf)));
+    const bypScr = stsSnap.byp_scr_phys ? 1 : 0;
+    const bypKm  = stsSnap.byp_km_phys ? 1 : 0;
+    const invScr = stsSnap.inv_scr_phys ? 1 : 0;
+    const invKm  = stsSnap.inv_km_phys ? 1 : 0;
 
     for (let sub = 0; sub < 4; sub++) {
       const dtBack = (3 - sub) * 0.00025;
-      const thB = this.theta_byp - omega_b * dtBack;
-      const thI = this.theta_inv - omega_i * dtBack;
-      const vbSub = vb_eff * SQRT2 * Math.sin(thB);
+      const thBSub = thetaB - omegaB * dtBack;
+      const thISub = thetaI - omegaI * dtBack;
+      const vbSub = vbRms * SQRT2 * Math.sin(thBSub);
 
-      let viSub = 0.0;
-      if (closedPms.length > 0) {
-        for (const p of closedPms) viSub += p.v_inv_sub4[sub];
-        viSub /= closedPms.length;
+      let viSub;
+      if (closedIdxs.length > 0) {
+        let sum = 0.0;
+        for (const k of closedIdxs) sum += this.pm_states[k].v_inv_sub4[sub];
+        viSub = sum / closedIdxs.length;
       } else {
-        viSub = this.inv_v_bus * SQRT2 * Math.sin(thI);
+        viSub = vInvBusRms * SQRT2 * Math.sin(thISub);
       }
 
-      let vlSub = 0.0;
-      let ilSub = 0.0;
-      if (!this.op_sw) {
+      let vlSub = 0.0, ilSub = 0.0;
+      if (!stsSnap.op_sw_closed) {
         vlSub = 0.0; ilSub = 0.0;
       } else if (invCond && !bypCond) {
         vlSub = viSub;
-        ilSub = this.i_load_rms * SQRT2 * Math.sin(thI - phi_load);
+        ilSub = iRms * SQRT2 * Math.sin(thISub - phiLoad);
       } else if (bypCond && !invCond) {
         vlSub = vbSub;
-        ilSub = this.i_load_rms * SQRT2 * Math.sin(thB - phi_load);
+        ilSub = iRms * SQRT2 * Math.sin(thBSub - phiLoad);
       } else if (bypCond && invCond) {
         vlSub = 0.5 * (vbSub + viSub);
-        ilSub = this.i_load_rms * SQRT2 * Math.sin(thI - phi_load);
+        ilSub = iRms * SQRT2 * Math.sin(thISub - phiLoad);
       }
 
-      this._pushRing(this.s1_v_byp, vbSub);
-      this._pushRing(this.s1_v_inv_bus, viSub);
-      this._pushRing(this.s1_v_load, vlSub);
-      this._pushRing(this.s1_i_load, ilSub);
-      this._pushRing(this.s1_byp_scr, this.byp_scr);
-      this._pushRing(this.s1_byp_km, this.byp_km);
-      this._pushRing(this.s1_inv_scr, this.inv_scr);
-      this._pushRing(this.s1_inv_km, this.inv_km);
+      this._pushRing(this._s1_v_byp, vbSub);
+      this._pushRing(this._s1_v_inv_bus, viSub);
+      this._pushRing(this._s1_v_load, vlSub);
+      this._pushRing(this._s1_i_load, ilSub);
+      this._pushRing(this._s1_byp_scr, bypScr);
+      this._pushRing(this._s1_byp_km, bypKm);
+      this._pushRing(this._s1_inv_scr, invScr);
+      this._pushRing(this._s1_inv_km, invKm);
       for (let k = 0; k < 6; k++) {
-        this._pushRing(this.s1_v_mod[k], this.pms[k].inserted ? this.pms[k].v_inv_sub4[sub] : 0.0);
+        this._pushRing(this._s1_v_mod[k], this.pm_inserted[k] ? this.pm_states[k].v_inv_sub4[sub] : 0.0);
       }
     }
 
-    // Single-Trigger Edge Detector on 4 STS switches
-    const curVec = [this.byp_scr, this.byp_km, this.inv_scr, this.inv_km];
-    if (this._prev_logic_vec) {
+    const curVec = [bypScr, bypKm, invScr, invKm];
+    if (this._prev_logic_vec !== null) {
       const changed = curVec.some((v, idx) => v !== this._prev_logic_vec[idx]);
       if (changed && this.scope2_mode === 'single' && this.scope2_armed && !this.scope2_triggered && this._scope2_post_cnt === 0) {
         const names = ['BYP_SCR', 'BYP_KM', 'INV_SCR', 'INV_KM'];
@@ -1709,34 +1393,6 @@ class FullBenchSimEngine {
     }
   }
 
-  _findZeroCross(trigSrc, winPts) {
-    const n = trigSrc.length;
-    if (n <= winPts + 1) return { idx: Math.max(0, n - winPts), frac: 0, interp: false };
-    let trigIdx = n - winPts - 1;
-    let frac = 0.0;
-    for (let i = n - winPts - 1; i > 0; i--) {
-      const v0 = trigSrc[i - 1];
-      const v1 = trigSrc[i];
-      if (v0 <= 0.0 && v1 > 0.0) {
-        trigIdx = i - 1;
-        frac = (v1 > v0) ? Math.max(0, Math.min(1, -v0 / (v1 - v0))) : 0.0;
-        break;
-      }
-    }
-    return { idx: trigIdx, frac, interp: true };
-  }
-
-  _extractInterp(arr, zc, winPts) {
-    if (!zc.interp) return arr.slice(-winPts);
-    const out = new Array(winPts);
-    const base = zc.idx;
-    const f = zc.frac;
-    for (let j = 0; j < winPts; j++) {
-      out[j] = arr[base + j] + f * (arr[base + j + 1] - arr[base + j]);
-    }
-    return out;
-  }
-
   _buildScopeWindow(winPts) {
     const maxAbs = (arr) => {
       let m = 0;
@@ -1747,117 +1403,297 @@ class FullBenchSimEngine {
       }
       return m;
     };
-    const trigSrc = maxAbs(this.s1_v_byp) > 25 ? this.s1_v_byp
-      : (maxAbs(this.s1_v_load) > 25 ? this.s1_v_load : this.s1_v_inv_bus);
-    const zc = this._findZeroCross(trigSrc, winPts);
-    const base = zc.idx;
+    const trigSrc = maxAbs(this._s1_v_byp) > 25 ? this._s1_v_byp
+      : (maxAbs(this._s1_v_load) > 25 ? this._s1_v_load : this._s1_v_inv_bus);
+    const n = trigSrc.length;
+    if (n <= winPts + 1) {
+      return {
+        v_byp: this._s1_v_byp.slice(-winPts),
+        v_inv_bus: this._s1_v_inv_bus.slice(-winPts),
+        v_load: this._s1_v_load.slice(-winPts),
+        i_load: this._s1_i_load.slice(-winPts),
+        v_mods: this._s1_v_mod.map(a => a.slice(-winPts)),
+        byp_scr: this._s1_byp_scr.slice(-winPts),
+        byp_km: this._s1_byp_km.slice(-winPts),
+        inv_scr: this._s1_inv_scr.slice(-winPts),
+        inv_km: this._s1_inv_km.slice(-winPts),
+        captured_ms: this.sim_time_ms,
+      };
+    }
 
+    let trigIdx = n - winPts - 1;
+    let frac = 0.0;
+    for (let i = n - winPts - 1; i > 0; i--) {
+      const v0 = trigSrc[i - 1], v1 = trigSrc[i];
+      if (v0 <= 0.0 && v1 > 0.0) {
+        trigIdx = i - 1;
+        frac = (v1 > v0) ? Math.max(0, Math.min(1, -v0 / (v1 - v0))) : 0.0;
+        break;
+      }
+    }
+    const interp = (a) => {
+      const out = new Array(winPts);
+      for (let j = 0; j < winPts; j++) {
+        out[j] = a[trigIdx + j] + frac * (a[trigIdx + j + 1] - a[trigIdx + j]);
+      }
+      return out;
+    };
     return {
-      v_byp: this._extractInterp(this.s1_v_byp, zc, winPts),
-      v_inv_bus: this._extractInterp(this.s1_v_inv_bus, zc, winPts),
-      v_load: this._extractInterp(this.s1_v_load, zc, winPts),
-      i_load: this._extractInterp(this.s1_i_load, zc, winPts),
-      v_mods: this.s1_v_mod.map(a => this._extractInterp(a, zc, winPts)),
-      byp_scr: zc.interp ? this.s1_byp_scr.slice(base, base + winPts) : this.s1_byp_scr.slice(-winPts),
-      byp_km: zc.interp ? this.s1_byp_km.slice(base, base + winPts) : this.s1_byp_km.slice(-winPts),
-      inv_scr: zc.interp ? this.s1_inv_scr.slice(base, base + winPts) : this.s1_inv_scr.slice(-winPts),
-      inv_km: zc.interp ? this.s1_inv_km.slice(base, base + winPts) : this.s1_inv_km.slice(-winPts),
+      v_byp: interp(this._s1_v_byp),
+      v_inv_bus: interp(this._s1_v_inv_bus),
+      v_load: interp(this._s1_v_load),
+      i_load: interp(this._s1_i_load),
+      v_mods: this._s1_v_mod.map(interp),
+      byp_scr: this._s1_byp_scr.slice(trigIdx, trigIdx + winPts),
+      byp_km: this._s1_byp_km.slice(trigIdx, trigIdx + winPts),
+      inv_scr: this._s1_inv_scr.slice(trigIdx, trigIdx + winPts),
+      inv_km: this._s1_inv_km.slice(trigIdx, trigIdx + winPts),
       captured_ms: this.sim_time_ms,
     };
   }
 
+  // ---------------- User Actions (1:1 with full_bench_core.py) ----------------
+  handleAction(payload) {
+    const act = payload.action;
+    if (act === 'reset') {
+      this.reset();
+    } else if (act === 'power_on') {
+      if (this.epo_active) this._setEpo(false);
+      this.sts.sts_hmi_command(6, 0, 0);
+      this.sts.sts_set_global(0, 0); // Sys_Mode_Eco = 0
+      this.sts.sts_hmi_command(1, 0, 0);
+      this.sts.sts_rs485_compute();
+      this.stepMs(50);
+    } else if (act === 'power_off') {
+      this._pm_hotplug_on_sent = [false, false, false, false, false, false];
+      this.sts.sts_hmi_command(6, 0, 0);
+      this.sts.sts_set_global(0, 0);
+      this.sts.sts_hmi_command(2, 0, 0);
+      this.sts.sts_rs485_compute();
+      this.stepMs(50);
+    } else if (act === 'bat_equalize') {
+      this.charge_mode = 'EQUALIZE';
+      this.sts.sts_set_global(9, 1);    // BattConnectFlag = 1
+      this.sts.sts_set_global(2, 2);    // Chargestage = 2
+      this.sts.sts_set_global(3, 4280); // ChgGivenVolLast = 4280
+      this.bat_v_pos = 428.0;
+      this.bat_v_neg = 428.0;
+      this.sts.sts_set_battery(this.bat_connected ? 1 : 0, Math.min(this.bat_soc_pct, 82.0), 1, this.bat_v_pos, this.bat_v_neg, 26);
+      this.stepMs(600);
+      this.sts.sts_set_global(2, 2);
+      this.sts.sts_set_global(3, 4280);
+    } else if (act === 'bat_float') {
+      this.charge_mode = 'FLOAT';
+      this.sts.sts_set_global(9, 1);
+      this.sts.sts_set_global(2, 3);
+      this.sts.sts_set_global(3, 4120);
+      this.bat_v_pos = 412.0;
+      this.bat_v_neg = 412.0;
+      this.sts.sts_set_battery(this.bat_connected ? 1 : 0, Math.max(this.bat_soc_pct, 98.0), 1, this.bat_v_pos, this.bat_v_neg, 26);
+      this.stepMs(600);
+      this.sts.sts_set_global(2, 3);
+      this.sts.sts_set_global(3, 4120);
+    } else if (act === 'toggle_eco') {
+      const snap = this._readStsSnap();
+      const newVal = snap.eco_set ? 0 : 1;
+      this.sts.sts_hmi_command(6, newVal, 0);
+      if (newVal) {
+        if (snap.sys_run_state === 2) {
+          this.sts.sts_set_global(0, 1); // Sys_Mode_Eco = 1
+          this.sts.sts_set_global(1, 1); // Start_Stop_SetStan = 1
+        }
+      } else {
+        this.sts.sts_set_global(4, 0); // Inv_to_Byp_Counter = 0
+        this.sts.sts_set_global(5, 0); // Byp_TlBreak_Count = 0
+        this.sts.sts_set_global(6, 0); // Inv_TlClose_Count = 0
+        if (!this.epo_active) {
+          this.sts.sts_set_global(0, 1);
+          this.sts.sts_hmi_command(1, 0, 0);
+          this.sts.sts_rs485_compute();
+        }
+      }
+      this.stepMs(40);
+    } else if (act === 'epo') {
+      this._setEpo(!!payload.trigger);
+    } else if (act === 'insert_pm') {
+      const idx = (payload.pm_id || 1) - 1;
+      if (idx >= 0 && idx < 6) {
+        this.pm_inserted[idx] = true;
+        this._pm_hotplug_on_sent[idx] = false;
+        this.dsps[idx].wasm_dsp_init(idx + 1, 0);
+        this.stepMs(40);
+      }
+    } else if (act === 'remove_pm') {
+      const idx = (payload.pm_id || 1) - 1;
+      if (idx >= 0 && idx < 6) {
+        this.pm_inserted[idx] = false;
+        this._pm_hotplug_on_sent[idx] = false;
+        this.dsps[idx].wasm_dsp_step_1ms_coupled(0, idx + 1, 0, 314.159, 0, 0, 314.159, 0, 0, 0.64, 0, 0, 0);
+        this.pm_states[idx] = this._readDspSnap(idx);
+        this.stepMs(45);
+      }
+    } else if (act === 'set_selected_pm') {
+      if (payload.pm_id >= 1 && payload.pm_id <= 6) this.selected_pm = payload.pm_id;
+    } else if (act === 'set_signal') {
+      if (payload.delta_theta_deg !== undefined) this.delta_theta_deg = Number(payload.delta_theta_deg);
+      if (payload.v_byp !== undefined) this.v_byp = Number(payload.v_byp);
+      if (payload.f_byp !== undefined) this.f_byp = Number(payload.f_byp);
+      if (payload.byp_locked !== undefined) this.byp_locked = !!payload.byp_locked;
+      if (payload.v_mains !== undefined) this.v_mains = Number(payload.v_mains);
+      if (payload.f_mains !== undefined) this.f_mains = Number(payload.f_mains);
+      if (payload.load_kw !== undefined) this.load_kw = Math.max(0, Math.min(90, Number(payload.load_kw)));
+      this._applyGridLoadToSts();
+    } else if (act === 'set_scope2') {
+      if (payload.mode === 'live' || payload.mode === 'single') this.scope2_mode = payload.mode;
+      if (payload.arm || payload.mode === 'live') {
+        this.scope2_armed = true;
+        this.scope2_triggered = false;
+        this.scope2_trigger_reason = '';
+        this._scope2_post_cnt = 0;
+        this._scope2_frozen = null;
+      }
+    }
+    return this.getSnapshot();
+  }
+
+  _setEpo(trigger) {
+    this.epo_active = Boolean(trigger);
+    if (this.epo_active) {
+      this._pm_hotplug_on_sent = [false, false, false, false, false, false];
+      this.sts.sts_set_switches(1, 0, 1, 0, 0, 0, 0, 0, 0);
+      this.stepMs(45);
+    } else {
+      this.sts.sts_set_switches(1, 0, 0, 0, 0, 0, 0, 0, 0);
+      this.sts.sts_set_global(7, 12);  // EPO_CloseCount = 12
+      this.stepMs(32);
+      this.sts.sts_set_global(8, 195); // Self_Detect100ms_Count = 195
+      this.stepMs(600);
+    }
+  }
+
   getSnapshot() {
-    const vb_eff = this.byp_locked ? this.v_mains : this.v_byp;
-    const fb_eff = this.byp_locked ? this.f_mains : this.f_byp;
-    const mainsOk = this.v_mains >= 165.0 && this.v_mains <= 260.0;
-    const onlineCnt = this.pms.filter(p => p.inserted).length;
-    const invClosedCnt = this.pms.filter(p => p.inserted && p.inv_rly_closed).length;
+    const s = this._readStsSnap();
+    let busDeg = (((s.th_inv * 180.0 / Math.PI) % 360.0 + 360.0) % 360.0) / 360.0;
+    const sysStateId = s.sys_run_state;
+    const sysStateName = SYS_STATE_NAMES[sysStateId] || `UNKNOWN(${sysStateId})`;
+
+    let masterId = 0, onlineCnt = 0, invClosedCnt = 0;
+    for (let k = 0; k < 6; k++) {
+      const st = this.pm_states[k];
+      if (this.pm_inserted[k]) {
+        onlineCnt++;
+        if (st.is_master && st.run_state >= 2 && masterId === 0) masterId = k + 1;
+        if (st.inv_rly_closed) invClosedCnt++;
+      }
+    }
+    if (masterId === 0) {
+      for (let k = 0; k < 6; k++) if (this.pm_inserted[k] && this.pm_states[k].is_master) { masterId = k + 1; break; }
+    }
+    if (masterId === 0) {
+      for (let k = 0; k < 6; k++) if (this.pm_inserted[k]) { masterId = k + 1; break; }
+    }
+    if (invClosedCnt > 0 && masterId >= 1 && masterId <= 6) {
+      let d = this.pm_states[masterId - 1].degree_third % 1.0;
+      if (d < 0) d += 1.0;
+      busDeg = d;
+    }
+
     const capKva = onlineCnt * 20;
     const loadKva = this.load_kw / Math.max(0.1, this.load_pf);
     const loadPct = capKva > 0 ? (loadKva / capKva) * 100.0 : 0.0;
 
-    // Warnings & Faults
-    const warn_reasons = [];
-    const fault_reasons = [];
-
-    const livePhDiffDeg = (angleDiffRad(this.theta_inv, this.theta_byp) * 180.0) / Math.PI;
-    if (!this._isSyncOk()) {
-      const dispDeg = Math.abs(this.delta_theta_deg) > 8.0 ? this.delta_theta_deg : livePhDiffDeg;
-      warn_reasons.push(`旁路與逆變不同相 (SyncErr Δθ=${dispDeg.toFixed(1)}°)`);
-    }
-    if (loadPct > 100.0 && onlineCnt > 0) {
-      warn_reasons.push(`逆變過載告警 (Overload ${loadPct.toFixed(0)}%)`);
-    }
-    if (this.bat_soc_pct < 20.0) {
-      warn_reasons.push('電池電壓過低告警 (BatVoltLow)');
-    }
-    if (this.v_mains < 165.0 || this.v_mains > 260.0) {
-      warn_reasons.push(`市電電壓異常 (Vmains=${this.v_mains.toFixed(0)}V)`);
-    }
-    if (this.f_mains < 46.0 || this.f_mains > 64.0) {
-      warn_reasons.push(`市電頻率異常 (fmains=${this.f_mains.toFixed(1)}Hz)`);
-    }
-    if (vb_eff < 180.0 || vb_eff > 255.0) {
-      warn_reasons.push(`旁路電壓異常 (Vbyp=${vb_eff.toFixed(0)}V)`);
-    }
-    if (fb_eff < 47.0 || fb_eff > 63.0) {
-      warn_reasons.push(`旁路頻率異常 (fbyp=${fb_eff.toFixed(1)}Hz)`);
-    }
-
-    if (this.epo_active) {
-      warn_reasons.push('EPO 緊急停機觸發 (EPO)');
-      fault_reasons.push('EPO 緊急停機保護斷開 (EPO Active)');
-    }
-    if (loadPct > 130.0 && onlineCnt > 0) {
-      fault_reasons.push(`嚴重過載保護跳脫 (${loadPct.toFixed(0)}% → 轉旁路)`);
-    }
-    if (onlineCnt === 0) {
-      warn_reasons.push('無功率模組在線 (0/6 PM)');
-    }
-
-    const is_warn = warn_reasons.length > 0;
-    const is_fault = fault_reasons.length > 0 || this.sys_run_state === 3;
-
-    // Mini-scope window (160 pts = 40 ms = 2 cycles)
+    // Mini-scope window (160 pts = 40 ms)
     const miniWin = this._buildScopeWindow(160);
-    const hasInvWave = miniWin.v_inv_bus.some(v => Math.abs(v) > 5.0);
-    const refBusWave = hasInvWave ? miniWin.v_inv_bus : miniWin.v_byp;
+    const hasInv = miniWin.v_inv_bus.some(v => Math.abs(v) > 5.0);
+    const refBusWave = hasInv ? miniWin.v_inv_bus : miniWin.v_byp;
 
-    const pm_list = this.pms.map((pm, k) => {
-      const ins = pm.inserted;
-      const refAngle = (invClosedCnt > 0 && !pm.is_master) ? this.theta_inv : this.theta_byp;
-      const diffDeg = ins ? (angleDiffRad(pm.theta_rad, refAngle) * 180.0) / Math.PI : 0.0;
-      return {
-        id: pm.id,
-        addr: pm.id,
+    const pmList = [];
+    for (let k = 0; k < 6; k++) {
+      const st = this.pm_states[k];
+      const ins = this.pm_inserted[k];
+      let pmDeltaDeg = 0.0;
+      if (ins) {
+        let diffPu = ((st.degree_third - busDeg) % 1.0 + 1.0) % 1.0;
+        if (diffPu > 0.5) diffPu -= 1.0;
+        pmDeltaDeg = Number((diffPu * 360.0).toFixed(1));
+      }
+      pmList.push({
+        id: k + 1,
+        addr: k + 1,
         inserted: ins,
-        is_master: ins && pm.id === this.master_pm_id,
-        run_state: ins ? pm.run_state : 0,
-        run_state_name: ins ? (DSP_RUN_STATES[pm.run_state] || 'OFF') : 'PULLED',
+        is_master: ins && (k + 1 === masterId),
+        run_state: ins ? st.run_state : 0,
+        run_state_name: ins ? (DSP_RUN_STATES[st.run_state] || 'OFF') : 'PULLED',
         lamps: {
-          mains_ok: ins && mainsOk && !this.epo_active,
-          pfc_on: ins && mainsOk && pm.vdc_pos > 320 && !this.epo_active,
-          bus_ready: ins && pm.vdc_pos >= 375 && !this.epo_active,
-          inv_soft: ins && pm.inv_soft_starting,
-          pll_lock: ins && pm.pll_ok,
-          inv_rly: ins && pm.inv_rly_closed,
+          mains_ok: Boolean(ins && st.mains_normal),
+          pfc_on: Boolean(ins && st.pfc_running),
+          bus_ready: Boolean(ins && st.bus_ready),
+          inv_soft: Boolean(ins && (st.inv_soft_starting || (st.run_state === 4 && !st.inv_rly_closed))),
+          pll_lock: Boolean(ins && st.pll_ok),
+          inv_rly: Boolean(ins && st.inv_rly_closed),
         },
-        vdc_pos: ins ? pm.vdc_pos : 0.0,
-        vdc_neg: ins ? pm.vdc_neg : 0.0,
-        v_inv_rms: ins ? pm.v_inv_rms : 0.0,
-        v_inv_ref: ins ? pm.v_inv_ref : 0.0,
-        delta_theta_deg: diffDeg,
-        i_out_rms: ins ? pm.i_out_rms : 0.0,
-        load_pct: ins ? pm.load_pct : 0.0,
-        freq_hz: ins ? pm.freq_inv_hz : 0.0,
+        vdc_pos: ins ? st.vdc_pos : 0.0,
+        vdc_neg: ins ? st.vdc_neg : 0.0,
+        v_inv_rms: ins ? st.v_inv_rms_a : 0.0,
+        v_inv_ref: ins ? st.v_inv_ref_rms : 0.0,
+        delta_theta_deg: pmDeltaDeg,
+        i_out_rms: ins ? st.i_out_rms_a : 0.0,
+        load_pct: ins ? st.load_pct : 0.0,
+        freq_hz: ins ? st.freq_inv_hz : 0.0,
         mini_scope: {
           ref: refBusWave,
           mod: miniWin.v_mods[k],
         },
-      };
-    });
+      });
+    }
 
-    // Unified Scope 1 (240 pts = 60 ms = 3 cycles)
+    // Decode exact STS Sys_Warn & Sys_Fault bitfields (1:1 with full_bench_core.py)
+    const warnBits = s.sys_warn_flag;
+    const faultBits = s.sys_fault_flag;
+    const warnReasons = [];
+    const faultReasons = [];
+
+    if (warnBits & (1 << 0)) warnReasons.push('模塊撥碼位址衝突 (ModelIDErr)');
+    if (warnBits & (1 << 1)) warnReasons.push(`旁路與逆變不同相 (SyncErr Δθ=${this.delta_theta_deg.toFixed(0)}°)`);
+    if (warnBits & (0b111 << 2)) warnReasons.push(`逆變過載告警 (Overload ${loadPct.toFixed(0)}%)`);
+    if (warnBits & (0b11 << 5)) warnReasons.push('電池電壓過低告警 (BatVoltLow)');
+    if ((warnBits & (1 << 7)) || this.epo_active) warnReasons.push('EPO 緊急停機觸發 (EPO)');
+    if (warnBits & (0b111 << 8)) warnReasons.push(`市電電壓異常 (Vmains=${this.v_mains.toFixed(0)}V)`);
+    if (warnBits & (1 << 11)) warnReasons.push(`市電頻率異常 (fmains=${this.f_mains.toFixed(1)}Hz)`);
+    if (warnBits & (0b111 << 12)) {
+      const vbDisp = this.byp_locked ? this.v_mains : this.v_byp;
+      warnReasons.push(`旁路電壓異常 (Vbyp=${vbDisp.toFixed(0)}V)`);
+    }
+    if (warnBits & (1 << 15)) {
+      const fbDisp = this.byp_locked ? this.f_mains : this.f_byp;
+      warnReasons.push(`旁路頻率異常 (fbyp=${fbDisp.toFixed(1)}Hz)`);
+    }
+
+    if (this.epo_active) faultReasons.push('EPO 緊急停機保護斷開 (EPO Active)');
+    if (faultBits & (1 << 0)) faultReasons.push('CAN 總線通訊中斷 (CAN Joint Fault)');
+    if ((faultBits & (0b111 << 1)) || (faultBits & (1 << 28))) faultReasons.push('輸出負載短路故障 (Output Short)');
+    if (faultBits & (0b111 << 4)) faultReasons.push('逆變輸出過壓故障 (Inv Over-Volt)');
+    if (faultBits & (0b111 << 7)) faultReasons.push('逆變輸出欠壓故障 (Inv Under-Volt)');
+    if (faultBits & (0b111 << 10)) faultReasons.push('嚴重過載保護跳脫 (Overload Trip)');
+    if (faultBits & (1 << 13)) faultReasons.push('輸出空開跳脫 (OP_SW Open)');
+    if (faultBits & (1 << 16)) faultReasons.push('旁路接觸器/可控硅故障 (BYP_TL Fault)');
+    if (faultBits & (1 << 17)) faultReasons.push('逆變接觸器/可控硅故障 (INV_TL Fault)');
+    if (faultBits & (0b111 << 21)) faultReasons.push('直流母線過壓故障 (DC Bus Over-Volt)');
+    if (faultBits & (1 << 25)) faultReasons.push('電池欠壓保護跳脫 (Battery Low Fault)');
+    for (let k = 0; k < 6; k++) {
+      if (this.pm_inserted[k] && this.pm_states[k].fault_flag !== 0) {
+        faultReasons.push(`PM #${k + 1} DSP 硬體故障 (0x${this.pm_states[k].fault_flag.toString(16).toUpperCase()})`);
+      }
+    }
+    if (sysStateId === 3 && faultReasons.length === 0) {
+      faultReasons.push('系統處於故障保護狀態 (SYSSTATE_FAULT)');
+    }
+
+    const isWarn = Boolean(s.led_warn || warnBits !== 0 || warnReasons.length > 0);
+    const isFault = Boolean(s.led_fault || faultBits !== 0 || sysStateId === 3 || this.epo_active || faultReasons.length > 0);
+    if (isWarn && warnReasons.length === 0) warnReasons.push(`系統告警 (Code 0x${warnBits.toString(16).toUpperCase()})`);
+    if (isFault && faultReasons.length === 0) faultReasons.push(`系統故障 (Code 0x${faultBits.toString(16).toUpperCase()})`);
+
     const scWin = (this.scope2_mode === 'single' && this._scope2_frozen)
       ? this._scope2_frozen
       : this._buildScopeWindow(240);
@@ -1866,57 +1702,57 @@ class FullBenchSimEngine {
     return {
       sim_time_ms: this.sim_time_ms,
       selected_pm: this.selected_pm,
-      sys_run_state: this.sys_run_state,
-      sys_run_state_name: SYS_STATE_NAMES[this.sys_run_state] || 'UNKNOWN',
-      start_stop_set: this.start_stop_set,
-      eco_set: this.eco_set,
-      eco_confirm_cnt: this.eco_confirm_cnt,
-      eco_confirm_pct: Math.min(100, this.eco_confirm_cnt),
-      charge_stage: this.charge_stage,
-      master_pm_id: this.master_pm_id,
+      sys_run_state: sysStateId,
+      sys_run_state_name: sysStateName,
+      start_stop_set: s.start_stop_set,
+      eco_set: s.eco_set,
+      eco_confirm_cnt: s.eco_cnt,
+      eco_confirm_pct: Math.min(100, s.eco_cnt),
+      charge_stage: s.charge_stage,
+      master_pm_id: masterId,
       online_cnt: onlineCnt,
       inv_closed_cnt: invClosedCnt,
       capacity_kva: capKva,
       load_kw: Number(this.load_kw.toFixed(1)),
       load_pct: Number(loadPct.toFixed(1)),
       lamps: {
-        warn: is_warn,
-        fault: is_fault,
-        eco: this.eco_set === 1,
+        warn: isWarn,
+        fault: isFault,
+        eco: s.eco_set === 1,
       },
-      warn_reasons,
-      fault_reasons,
+      warn_reasons: warnReasons,
+      fault_reasons: faultReasons,
       sts: {
-        byp_scr: Boolean(this.byp_scr),
-        byp_km: Boolean(this.byp_km),
-        inv_scr: Boolean(this.inv_scr),
-        inv_km: Boolean(this.inv_km),
-        op_sw: Boolean(this.op_sw),
+        byp_scr: Boolean(s.byp_scr_phys),
+        byp_km: Boolean(s.byp_km_phys),
+        inv_scr: Boolean(s.inv_scr_phys),
+        inv_km: Boolean(s.inv_km_phys),
+        op_sw: Boolean(s.op_sw_closed),
         epo: this.epo_active,
-        byp_v: vb_eff,
-        inp_v: this.v_mains,
-        inv_v: this.inv_v_bus,
-        v_load: this.v_load_rms,
-        i_load: this.i_load_rms,
-        bat_v_pos: this.bat_v_pos,
-        bat_v_neg: this.bat_v_neg,
-        bat_soc_pct: this.bat_soc_pct,
-        transfer_count: this.transfer_count,
-        last_blackout_ms: this.last_blackout_ms,
-        can_joint_ok: onlineCnt > 0,
-        can_tx_count: this.can_tx_count,
-        can_rx_count: this.can_rx_count,
+        byp_v: s.byp_v0 / 10.0,
+        inp_v: s.inp_v0 / 10.0,
+        inv_v: s.inv_v0 / 10.0,
+        v_load: s.v_load_rms0,
+        i_load: s.i_load_rms0,
+        bat_v_pos: s.bat_v_pos / 10.0,
+        bat_v_neg: s.bat_v_neg / 10.0,
+        bat_soc_pct: s.bat_soc_pct,
+        transfer_count: s.transfer_count,
+        last_blackout_ms: s.last_blackout_ms,
+        can_joint_ok: Boolean(s.can_joint_ok),
+        can_tx_count: s.can_tx_count,
+        can_rx_count: s.can_rx_count,
       },
       signals: {
         delta_theta_deg: this.delta_theta_deg,
-        v_byp: vb_eff,
-        f_byp: fb_eff,
+        v_byp: this.byp_locked ? this.v_mains : this.v_byp,
+        f_byp: this.byp_locked ? this.f_mains : this.f_byp,
         byp_locked: this.byp_locked,
         v_mains: this.v_mains,
         f_mains: this.f_mains,
         load_kw: this.load_kw,
       },
-      pms: pm_list,
+      pms: pmList,
       scope1: {
         v_byp: scWin.v_byp,
         v_inv_bus: scWin.v_inv_bus,
@@ -1934,15 +1770,15 @@ class FullBenchSimEngine {
         trigger_reason: this.scope2_trigger_reason,
         captured_ms: scWin.captured_ms,
       },
-      can_log: this.can_log,
+      can_log: this._sts_can_log,
     };
   }
 }
 
 /* ============================================================================
- * UI Binding & Rendering (100% Standalone — Zero Backend Dependency)
+ * UI Binding & Rendering
  * ============================================================================ */
-const sim = new FullBenchSimEngine();
+let sim = null;
 const draggingIds = new Set();
 function dragStart(el) { draggingIds.add(el.id); }
 function dragEnd(el)   { draggingIds.delete(el.id); }
@@ -1951,6 +1787,7 @@ let latestSnap = null;
 let cardsBuilt = false;
 
 function postAct(payload) {
+  if (!sim) return;
   latestSnap = sim.handleAction(payload);
   renderSnapshot(latestSnap);
 }
@@ -2090,7 +1927,6 @@ function renderSnapshot(s) {
   document.getElementById('txtEcoPct').textContent = s.eco_confirm_pct + '%';
   document.getElementById('ecoProgress').style.width = s.eco_confirm_pct + '%';
 
-  // STS Topology SVG
   const sts = s.sts;
   document.getElementById('txtStsXfer').textContent = `切換: ${sts.transfer_count} 次 | 斷電: ${sts.last_blackout_ms.toFixed(2)} ms`;
   document.getElementById('svgVbyp').textContent = `${sts.byp_v.toFixed(1)} V`;
@@ -2179,7 +2015,6 @@ function renderSnapshot(s) {
   setFlowLine('lineInvOut', invActive, '#10b981');
   setFlowLine('lineLoadOut', sts.v_load > 30, invActive ? '#10b981' : (bypActive ? '#22d3ee' : '#ef4444'));
 
-  // Signals & sliders
   const sig = s.signals;
   document.getElementById('chkBypLock').checked = !!sig.byp_locked;
   document.getElementById('rngVbyp').disabled = !!sig.byp_locked;
@@ -2210,7 +2045,6 @@ function renderSnapshot(s) {
     document.getElementById('valLoadKw').textContent = sig.load_kw.toFixed(1) + ' kW';
   }
 
-  // Scope 1
   const sc1 = s.scope1;
   document.getElementById('txtScope1Pm').textContent = `疊加監視: PM #${s.selected_pm}`;
   document.getElementById('legVmod').textContent = `Vmod,${s.selected_pm} (亮粉線)`;
@@ -2229,7 +2063,6 @@ function renderSnapshot(s) {
   }
   drawScope1(sc1, s);
 
-  // 6 PM Cards
   for (const pm of s.pms) {
     const i = pm.id;
     const card = document.getElementById(`pmCard_${i}`);
@@ -2270,14 +2103,12 @@ function renderSnapshot(s) {
     drawMiniScope(document.getElementById(`pmMini_${i}`), pm.mini_scope, pm.inserted);
   }
 
-  // CAN Log strip
   const canStrip = document.getElementById('canLogStrip');
   canStrip.innerHTML = s.can_log.slice(0, 6).map(item =>
     `<span class="can-item">[${(item.ms/1000).toFixed(2)}s] <b>${item.dir}</b> ${item.src} cmd=<b>${item.cmd}</b> (${item.data})</span>`
   ).join('');
 }
 
-/* ================= 繪製整合示波器 1 ================= */
 function drawScope1(sc, snap) {
   const cv = document.getElementById('canvasScope1');
   const ctx = cv.getContext('2d');
@@ -2441,7 +2272,6 @@ function drawScope1(sc, snap) {
   }
 }
 
-/* ================= 繪製單模塊 Mini Scope ================= */
 function drawMiniScope(cv, mini, inserted) {
   const ctx = cv.getContext('2d');
   const W = cv.width, H = cv.height;
@@ -2471,23 +2301,53 @@ function drawMiniScope(cv, mini, inserted) {
   if (inserted) drawWave(mini.mod, '#38bdf8', 1.7);
 }
 
-/* ================= 實時前端模擬迴圈 ================= */
-let lastTickMs = performance.now();
-function simLoop(now) {
-  const dt = Math.min(80, Math.max(0, now - lastTickMs));
-  if (dt >= 40) {
-    lastTickMs = now;
-    sim.stepMs(dt);
+/* ================= Boot Real Dual WebAssembly Firmware ================= */
+async function bootWasm() {
+  const loader = document.getElementById('wasmLoader');
+  const txt = document.getElementById('wasmLoaderTxt');
+  try {
+    buildPmCards();
+    txt.textContent = '正在下載並編譯 sts_firmware.wasm 與 dsp_firmware.wasm...';
+    const [stsResp, dspResp] = await Promise.all([
+      fetch('./sts_firmware.wasm', { cache: 'no-cache' }),
+      fetch('./dsp_firmware.wasm', { cache: 'no-cache' }),
+    ]);
+    if (!stsResp.ok || !dspResp.ok) {
+      throw new Error(`無法載入 WASM 韌體檔 (STS:${stsResp.status}, DSP:${dspResp.status})`);
+    }
+    const [stsBytes, dspBytes] = await Promise.all([stsResp.arrayBuffer(), dspResp.arrayBuffer()]);
+    txt.textContent = '正在實例化 1× dsPIC33F STS + 6× TMS320F28335 DSP 隔離記憶體並完成開機自檢...';
+    const [stsResult, dspMod] = await Promise.all([
+      WebAssembly.instantiate(stsBytes),
+      WebAssembly.compile(dspBytes),
+    ]);
+    const dspInsts = await Promise.all(Array.from({ length: 6 }, () => WebAssembly.instantiate(dspMod)));
+
+    sim = new WasmFullBenchSystem(stsResult.instance, dspInsts);
     latestSnap = sim.getSnapshot();
     renderSnapshot(latestSnap);
+    loader.classList.add('hidden');
+
+    let lastTick = performance.now();
+    function tickLoop(now) {
+      const dt = Math.min(70, Math.max(0, now - lastTick));
+      if (dt >= 45) {
+        lastTick = now;
+        sim.stepMs(dt);
+        latestSnap = sim.getSnapshot();
+        renderSnapshot(latestSnap);
+      }
+      requestAnimationFrame(tickLoop);
+    }
+    requestAnimationFrame(tickLoop);
+  } catch (err) {
+    console.error(err);
+    txt.style.color = '#f87171';
+    txt.textContent = '❌ 載入真實 WASM 韌體失敗：' + err.message + '（請透過 HTTP / GitHub Pages 開啟，勿用 file:// 直接雙擊）';
   }
-  requestAnimationFrame(simLoop);
 }
 
-buildPmCards();
-latestSnap = sim.getSnapshot();
-renderSnapshot(latestSnap);
-requestAnimationFrame(simLoop);
+bootWasm();
 </script>
 </body>
 </html>
