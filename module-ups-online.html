@@ -860,6 +860,7 @@ function makePm(id, inserted) {
     is_master: false,
     run_state: inserted ? 2 : 0, // 2 = WAITING
     starting_ms: 0,
+    soft_finish_ms: 0,
     vdc_pos: inserted ? 400.0 : 0.0,
     vdc_neg: inserted ? 400.0 : 0.0,
     v_inv_rms: 0.0,
@@ -867,6 +868,7 @@ function makePm(id, inserted) {
     freq_inv_hz: 50.0,
     theta_rad: 0.0,
     pll_ok: false,
+    pll_lock_ms: 0,
     inv_soft_starting: false,
     inv_rly_closed: false,
     i_out_rms: 0.0,
@@ -906,18 +908,25 @@ class FullBenchSimEngine {
     this.eco_confirm_cnt = 0;
     this.eco_accum_ms = 0;
 
-    // STS physical switch state
+    // STS physical switch state (matching Convert.c & sts_hal.c)
     this.sys_run_state = 2; // SYSSTATE_BYP
     this.byp_scr = 0;
     this.byp_km = 1;
+    this.byp_km_cmd = 1;
+    this.byp_km_timer = 0;
     this.inv_scr = 0;
     this.inv_km = 0;
+    this.inv_km_cmd = 0;
+    this.inv_km_timer = 0;
     this.op_sw = 1;
     this.transfer_count = 0;
     this.last_blackout_ms = 0.0;
+    this.ready_to_inv_ms = 0;
+    this.blackout_accum_ms = 0;
 
-    // Active transfer sequencer
-    this.xfer = null; // { type: 'BYP_TO_INV'|'INV_TO_BYP', elapsed:0, asyncBreak:false, fastEco:false }
+    // Active transfer sequencer (Convert.c exact state machine)
+    // { type: 'BYP_TO_INV'|'INV_TO_BYP'|'BYP_TO_INV_FAST', stage: 0, cntBreak: 0, cntClose: 0, fallTime: false, fallCnt: 0 }
+    this.xfer = null;
 
     // Phases
     this.theta_byp = 0.0;
@@ -1002,11 +1011,18 @@ class FullBenchSimEngine {
       this.eco_set = 0;
       this.eco_confirm_cnt = 0;
       this.start_stop_set = 1;
+      this.ready_to_inv_ms = 0;
       this._logCan('STS->PM', '0x500', 'STS', '0x49', '80 49 00 00 00 01 00 00');
       for (const pm of this.pms) {
         if (pm.inserted && pm.run_state === 2) {
           pm.run_state = 3; // STARTING
           pm.starting_ms = 0;
+          pm.soft_finish_ms = 0;
+          pm.pll_ok = false;
+          pm.pll_lock_ms = 0;
+          // Realistic initial free-running phase offset (~45 deg) so PLL lock-in is visible on Scope 1
+          pm.theta_rad = wrapAngleRad(this.theta_byp + (45.0 * Math.PI) / 180.0);
+          pm.freq_inv_hz = 50.0;
           pm.hotplug_on_sent = true;
         }
       }
@@ -1014,6 +1030,7 @@ class FullBenchSimEngine {
       this.eco_set = 0;
       this.eco_confirm_cnt = 0;
       this.start_stop_set = 0;
+      this.ready_to_inv_ms = 0;
       this._logCan('STS->PM', '0x500', 'STS', '0x49', '80 49 00 00 00 00 00 00');
       if (this.inv_km || this.inv_scr) {
         this._startTransfer('INV_TO_BYP', false);
@@ -1023,6 +1040,8 @@ class FullBenchSimEngine {
           pm.run_state = 2; // WAITING
           pm.inv_rly_closed = false;
           pm.inv_soft_starting = false;
+          pm.soft_finish_ms = 0;
+          pm.pll_lock_ms = 0;
           pm.v_inv_rms = 0;
           pm.i_out_rms = 0;
           pm.load_pct = 0;
@@ -1112,11 +1131,16 @@ class FullBenchSimEngine {
       this.start_stop_set = 0;
       this.eco_set = 0;
       this.eco_confirm_cnt = 0;
+      this.ready_to_inv_ms = 0;
       this.xfer = null;
       this.byp_scr = 0;
       this.byp_km = 0;
+      this.byp_km_cmd = 0;
+      this.byp_km_timer = 0;
       this.inv_scr = 0;
       this.inv_km = 0;
+      this.inv_km_cmd = 0;
+      this.inv_km_timer = 0;
       this.op_sw = 0;
       this.sys_run_state = 3; // FAULT
       for (const pm of this.pms) {
@@ -1124,6 +1148,7 @@ class FullBenchSimEngine {
           pm.run_state = 7; // FAULT
           pm.inv_rly_closed = false;
           pm.inv_soft_starting = false;
+          pm.soft_finish_ms = 0;
           pm.v_inv_rms = 0;
           pm.i_out_rms = 0;
           pm.load_pct = 0;
@@ -1133,6 +1158,8 @@ class FullBenchSimEngine {
     } else {
       this.op_sw = 1;
       this.byp_km = 1;
+      this.byp_km_cmd = 1;
+      this.byp_km_timer = 0;
       this.sys_run_state = 2; // BYP
       for (const pm of this.pms) {
         if (pm.inserted) {
@@ -1161,17 +1188,24 @@ class FullBenchSimEngine {
     this.master_pm_id = newMaster;
   }
 
+  _isSyncOk() {
+    const phDiffDeg = Math.abs((angleDiffRad(this.theta_inv, this.theta_byp) * 180.0) / Math.PI);
+    return Math.abs(this.delta_theta_deg) <= 8.0 && phDiffDeg <= 8.0;
+  }
+
   _startTransfer(type, fastEco = false) {
-    if (this.xfer && this.xfer.type === type) return;
-    const asyncBreak = Math.abs(this.delta_theta_deg) > 10.0;
+    const realType = (type === 'BYP_TO_INV' && fastEco) ? 'BYP_TO_INV_FAST' : type;
+    if (this.xfer && this.xfer.type === realType) return;
+    const syncOk = this._isSyncOk();
     this.xfer = {
-      type,
-      elapsed: 0,
-      asyncBreak,
-      fastEco,
+      type: realType,
+      cntBreak: 0,
+      cntClose: 0,
+      fallTime: (realType === 'INV_TO_BYP' && !syncOk),
+      fallCnt: 0,
     };
+    this.blackout_accum_ms = 0;
     this.transfer_count++;
-    this.last_blackout_ms = fastEco ? 3.20 : (asyncBreak ? 6.00 : 0.00);
   }
 
   // ---------------- 1ms Coupled Step ----------------
@@ -1190,7 +1224,6 @@ class FullBenchSimEngine {
     const fb_eff = this.byp_locked ? this.f_mains : this.f_byp;
     const mainsOk = this.v_mains >= 165.0 && this.v_mains <= 260.0 && this.f_mains >= 45.5 && this.f_mains <= 64.5;
     const bypOk = vb_eff >= 180.0 && vb_eff <= 255.0 && fb_eff >= 47.0 && fb_eff <= 63.0;
-    const syncOk = Math.abs(this.delta_theta_deg) <= 10.0;
 
     // 1. Elect Master PM
     this._electMaster(false);
@@ -1201,28 +1234,14 @@ class FullBenchSimEngine {
     this.theta_inp = wrapAngleRad(this.theta_inp + omega_inp * dt);
     this.theta_byp = wrapAngleRad(this.theta_byp + omega_byp * dt);
 
-    // Target inverter phase (locked to bypass + delta_theta_deg when bypass is healthy)
+    // Target PLL reference for Master PM: tracks Bypass (or Mains) + user delta_theta_deg
     const dthRad = (this.delta_theta_deg * Math.PI) / 180.0;
-    const target_inv_freq = bypOk ? fb_eff : 50.0;
-
-    // Smoothly slew inverter bus frequency (1 Hz/s real DSP PLL slew rate)
-    const freqErr = target_inv_freq - this.inv_freq_bus;
-    const maxSlew = 0.003; // 3 Hz/s for responsive interactive feel
-    if (Math.abs(freqErr) <= maxSlew) this.inv_freq_bus = target_inv_freq;
-    else this.inv_freq_bus += Math.sign(freqErr) * maxSlew;
-
-    const omega_inv = TWO_PI * this.inv_freq_bus;
-    const ideal_inv_theta = wrapAngleRad(this.theta_byp + dthRad);
-    if (bypOk && Math.abs(this.inv_freq_bus - fb_eff) <= 0.25) {
-      const pe = angleDiffRad(ideal_inv_theta, this.theta_inv);
-      this.theta_inv = wrapAngleRad(this.theta_inv + omega_inv * dt + pe * 0.08);
-    } else {
-      this.theta_inv = wrapAngleRad(this.theta_inv + omega_inv * dt);
-    }
+    const refFreq = bypOk ? fb_eff : (mainsOk ? this.f_mains : 50.0);
+    const refTheta = wrapAngleRad((bypOk ? this.theta_byp : this.theta_inp) + dthRad);
 
     // 3. Battery dynamics
-    const anyInvClosed = this.pms.some(p => p.inserted && p.inv_rly_closed);
-    const discharging = !this.epo_active && !mainsOk && anyInvClosed;
+    const anyInvClosedPre = this.pms.some(p => p.inserted && p.inv_rly_closed);
+    const discharging = !this.epo_active && !mainsOk && anyInvClosedPre;
     if (this.bat_connected) {
       if (discharging) {
         const targetBv = 385.0 + 18.0 * (this.bat_soc_pct / 100.0);
@@ -1236,20 +1255,27 @@ class FullBenchSimEngine {
       this.bat_v_neg = this.bat_v_pos;
     }
 
-    // 4. Advance 6x Power Module DSP state machines
+    // 4. Advance 6x Power Module DSP state machines (matching User_Task_List.c & User_Adc.c)
     const onlineCnt = this.pms.filter(p => p.inserted).length;
     const capKva = onlineCnt * 20.0;
     const loadKva = this.load_kw / Math.max(0.1, this.load_pf);
     const sysLoadPct = capKva > 0 ? (loadKva / capKva) * 100.0 : 0.0;
 
-    let closedPms = [];
+    // Master PM updates first so Slaves track Master's Degree_Third over virtual CAN
+    const masterPm = this.master_pm_id > 0 ? this.pms[this.master_pm_id - 1] : null;
+    const updateOrder = [];
+    if (masterPm) updateOrder.push(masterPm);
     for (const pm of this.pms) {
+      if (pm !== masterPm) updateOrder.push(pm);
+    }
+
+    let closedPms = [];
+    for (const pm of updateOrder) {
       if (!pm.inserted) {
         pm.v_inv_sub4 = [0, 0, 0, 0];
         continue;
       }
 
-      // DC Bus precharge / regulation
       const busTarget = (mainsOk || this.bat_v_pos > 350) ? 400.0 : 0.0;
       if (this.epo_active) {
         pm.vdc_pos += (0 - pm.vdc_pos) * 0.02;
@@ -1258,57 +1284,98 @@ class FullBenchSimEngine {
         pm.inv_rly_closed = false;
         pm.inv_soft_starting = false;
         pm.pll_ok = false;
+        pm.pll_lock_ms = 0;
         pm.v_inv_sub4 = [0, 0, 0, 0];
         continue;
       }
 
-      pm.vdc_pos += (busTarget - pm.vdc_pos) * 0.006;
+      pm.vdc_pos += (busTarget - pm.vdc_pos) * 0.005;
       pm.vdc_neg = pm.vdc_pos;
 
       // Auto-start hotplugged PM if system is ON
       if (this.start_stop_set === 1 && pm.run_state === 2) {
         pm.run_state = 3;
         pm.starting_ms = 0;
+        pm.soft_finish_ms = 0;
+        pm.pll_ok = false;
+        pm.pll_lock_ms = 0;
       }
+
+      // PLL reference: Master tracks Bypass/Mains (+ delta_theta_deg); Slaves track Master via CAN sync
+      const pllTargetTheta = pm.is_master
+        ? refTheta
+        : (masterPm && masterPm.inserted ? masterPm.theta_rad : refTheta);
+      const pllTargetFreq = pm.is_master
+        ? refFreq
+        : (masterPm && masterPm.inserted ? masterPm.freq_inv_hz : refFreq);
 
       if (pm.run_state === 2) {
         // WAITING
         pm.v_inv_rms = Math.max(0, pm.v_inv_rms - 0.8);
         pm.inv_soft_starting = false;
         pm.inv_rly_closed = false;
+        pm.soft_finish_ms = 0;
+        pm.freq_inv_hz = pllTargetFreq;
+        pm.theta_rad = pllTargetTheta;
         pm.pll_ok = mainsOk || bypOk;
-        pm.theta_rad = this.theta_inv;
-        pm.freq_inv_hz = this.inv_freq_bus;
       } else if (pm.run_state === 3) {
-        // STARTING (DC bus precharge ~650ms)
+        // STARTING (DC bus precharge + relay check ~1.0s)
         pm.starting_ms += 1;
         pm.v_inv_rms = 0;
         pm.inv_soft_starting = false;
         pm.inv_rly_closed = false;
         pm.pll_ok = false;
-        pm.theta_rad = wrapAngleRad(pm.theta_rad + omega_inv * dt);
-        if (pm.starting_ms >= 650 && pm.vdc_pos >= 375.0) {
+        pm.pll_lock_ms = 0;
+        // Free-running at 50Hz until inverter enables
+        pm.theta_rad = wrapAngleRad(pm.theta_rad + TWO_PI * pm.freq_inv_hz * dt);
+        if (pm.starting_ms >= 1000 && pm.vdc_pos >= 375.0) {
           pm.run_state = 4; // INVRUNNING (soft-start phase)
           pm.inv_soft_starting = true;
+          pm.soft_finish_ms = 0;
         }
       } else if (pm.run_state === 4) {
-        // INVRUNNING: Soft-start voltage ramp (0 -> 220V over ~900ms) + PLL lock to bus
-        pm.freq_inv_hz = this.inv_freq_bus;
-        const pErr = angleDiffRad(this.theta_inv, pm.theta_rad);
-        pm.theta_rad = wrapAngleRad(pm.theta_rad + omega_inv * dt + pErr * 0.025);
-        pm.pll_ok = Math.abs(pErr) < (5.0 * Math.PI) / 180.0;
+        // INVRUNNING:
+        // 1) Realistic DSP PLL phase-locking (frequency slew ~1.2 Hz/s toward target phase)
+        const pErr = angleDiffRad(pllTargetTheta, pm.theta_rad);
+        // PI-like frequency trim: pull phase smoothly at up to ±0.8 Hz so 45 deg locks in ~2.5s
+        const freqTrim = Math.max(-0.85, Math.min(0.85, pErr * 0.9));
+        const desiredFreq = pllTargetFreq + freqTrim;
+        const maxSlew = 0.0025; // 2.5 Hz/s slew limit
+        const fDiff = desiredFreq - pm.freq_inv_hz;
+        if (Math.abs(fDiff) <= maxSlew) pm.freq_inv_hz = desiredFreq;
+        else pm.freq_inv_hz += Math.sign(fDiff) * maxSlew;
 
-        if (pm.v_inv_rms < pm.v_inv_ref) {
-          pm.v_inv_rms = Math.min(pm.v_inv_ref, pm.v_inv_rms + 0.26);
-          pm.inv_soft_starting = true;
+        // If already closely locked (<3 deg), add gentle proportional phase damping so it settles cleanly
+        const finePull = Math.abs(pErr) < 0.06 ? pErr * 0.015 : 0.0;
+        pm.theta_rad = wrapAngleRad(pm.theta_rad + TWO_PI * pm.freq_inv_hz * dt + finePull);
+
+        if (Math.abs(pErr) < (4.0 * Math.PI) / 180.0 && Math.abs(pm.freq_inv_hz - pllTargetFreq) < 0.35) {
+          pm.pll_lock_ms = Math.min(500, pm.pll_lock_ms + 1);
+          if (pm.pll_lock_ms >= 350) pm.pll_ok = true;
         } else {
-          pm.inv_soft_starting = false;
+          pm.pll_lock_ms = Math.max(0, pm.pll_lock_ms - 2);
+          if (Math.abs(pErr) > (8.0 * Math.PI) / 180.0) pm.pll_ok = false;
         }
 
-        if (pm.v_inv_rms >= 212.0 && pm.pll_ok) {
-          if (!pm.inv_rly_closed) {
-            pm.inv_rly_closed = true;
-            this._logCan('PM->STS', `0x${(0x600 | (pm.id << 3)).toString(16).toUpperCase()}`, `PM#${pm.id}`, '0x51', `0${pm.id} 51 04 01 DC 00 00 00`);
+        // 2) Authentic DSP Soft-Start Ramp: INVSOFTSTART_STEP = 1V / 20ms = 0.05 V/ms (4.4s from 0 -> 220V)
+        if (pm.v_inv_rms < pm.v_inv_ref - 0.5) {
+          pm.v_inv_rms = Math.min(pm.v_inv_ref, pm.v_inv_rms + 0.05);
+          pm.inv_soft_starting = true;
+          pm.soft_finish_ms = 0;
+        } else {
+          pm.v_inv_rms = pm.v_inv_ref;
+          // Authentic SoftStart_Finish_Delay: hold at 220V while confirming PLL lock (~1.5s)
+          if (pm.pll_ok) {
+            pm.soft_finish_ms += 1;
+          }
+          if (pm.soft_finish_ms >= 1500) {
+            pm.inv_soft_starting = false;
+            if (!pm.inv_rly_closed) {
+              pm.inv_rly_closed = true;
+              this._logCan('PM->STS', `0x${(0x600 | (pm.id << 3)).toString(16).toUpperCase()}`, `PM#${pm.id}`, '0x51', `0${pm.id} 51 04 01 DC 00 00 00`);
+            }
+          } else {
+            pm.inv_soft_starting = true;
           }
         }
       }
@@ -1323,28 +1390,67 @@ class FullBenchSimEngine {
       if (pm.inv_rly_closed) closedPms.push(pm);
     }
 
-    // 5. Inverter bus voltage
+    // 5. Inverter bus voltage & phase driven by Master PM
     if (closedPms.length > 0) {
       this.inv_v_bus = closedPms.reduce((acc, p) => acc + p.v_inv_rms, 0) / closedPms.length;
+      const busMaster = closedPms.find(p => p.is_master) || closedPms[0];
+      this.theta_inv = busMaster.theta_rad;
+      this.inv_freq_bus = busMaster.freq_inv_hz;
+    } else if (masterPm && masterPm.inserted && masterPm.run_state === 4) {
+      this.inv_v_bus = 0.0;
+      this.theta_inv = masterPm.theta_rad;
+      this.inv_freq_bus = masterPm.freq_inv_hz;
     } else {
       this.inv_v_bus = 0.0;
+      this.theta_inv = refTheta;
+      this.inv_freq_bus = refFreq;
     }
 
-    // 6. STS Transfer & Mode State Machine
+    const syncOk = this._isSyncOk();
+
+    // 6. STS Transfer & Mode State Machine (Exact Convert.c & Job32ms.c logic)
     if (!this.epo_active) {
-      // Automatic transfer triggers
+      // Update physical KM contactors with 3ms mechanical open/close travel time
+      const KM_MECH_MS = 3;
+      if (this.byp_km_cmd !== this.byp_km) {
+        this.byp_km_timer += 1;
+        if (this.byp_km_timer >= KM_MECH_MS) {
+          this.byp_km = this.byp_km_cmd;
+          this.byp_km_timer = 0;
+        }
+      } else {
+        this.byp_km_timer = 0;
+      }
+      if (this.inv_km_cmd !== this.inv_km) {
+        this.inv_km_timer += 1;
+        if (this.inv_km_timer >= KM_MECH_MS) {
+          this.inv_km = this.inv_km_cmd;
+          this.inv_km_timer = 0;
+        }
+      } else {
+        this.inv_km_timer = 0;
+      }
+
+      // ReadyToInv confirmation (~300ms after INV_RLY closes)
+      if (closedPms.length > 0 && this.inv_v_bus >= 200.0) {
+        this.ready_to_inv_ms = Math.min(350, this.ready_to_inv_ms + 1);
+      } else {
+        this.ready_to_inv_ms = 0;
+      }
+      const readyToInv = this.ready_to_inv_ms >= 300;
+
+      // Automatic transfer triggers (Job32ms.c:1926 — MUST have syncOk for BYP -> INV!)
       if (this.xfer === null) {
         if (this.start_stop_set === 1) {
           const severeOverload = sysLoadPct > 130.0 && bypOk;
           if (severeOverload && (this.inv_km || this.inv_scr)) {
             this._startTransfer('INV_TO_BYP', false);
           } else if (this.eco_set === 1) {
-            // ECO mode logic
             const ecoHealthy = vb_eff >= 188.0 && vb_eff <= 248.0 && fb_eff >= 48.0 && fb_eff <= 52.0 && syncOk;
             if (this.inv_km && !this.byp_km) {
               if (ecoHealthy) {
                 this.eco_accum_ms += 1;
-                if (this.eco_accum_ms >= 30) { // 100 steps = ~3.0s
+                if (this.eco_accum_ms >= 30) {
                   this.eco_accum_ms = 0;
                   this.eco_confirm_cnt = Math.min(100, this.eco_confirm_cnt + 1);
                 }
@@ -1356,67 +1462,121 @@ class FullBenchSimEngine {
                 this.eco_accum_ms = 0;
               }
             } else if (this.byp_km && !this.inv_km) {
-              // Currently on ECO Bypass: if bypass fails -> fast transfer <4ms to INV!
-              if (!ecoHealthy && closedPms.length > 0) {
+              // Currently on ECO Bypass: if bypass fails -> BYP_to_INV_Fast()!
+              if (!ecoHealthy && readyToInv) {
                 this.eco_confirm_cnt = 0;
                 this._startTransfer('BYP_TO_INV', true);
               }
-            } else if (closedPms.length > 0 && !this.inv_km && !this.byp_km) {
+            } else if (readyToInv && syncOk && !this.inv_km && !this.byp_km) {
               this._startTransfer('BYP_TO_INV', false);
             }
           } else {
-            // Normal Online mode: transfer BYP -> INV once inverter bus is ready
+            // Normal Online mode: Job32ms.c requires ReadyToInv && NORMAL == SyncErr!
             this.eco_confirm_cnt = 0;
-            if (closedPms.length > 0 && (this.byp_km || this.byp_scr) && !this.inv_km && !severeOverload) {
+            if (readyToInv && syncOk && (this.byp_km || this.byp_scr) && !this.inv_km && !severeOverload) {
               this._startTransfer('BYP_TO_INV', false);
             } else if (closedPms.length === 0 && (this.inv_km || this.inv_scr)) {
-              // All PMs pulled while on INV -> fall back to Bypass
               this._startTransfer('INV_TO_BYP', false);
             }
           }
         } else {
-          // System OFF -> Stay on Bypass
           if (this.inv_km || this.inv_scr) {
             this._startTransfer('INV_TO_BYP', false);
           }
         }
       }
 
-      // Advance active hybrid SCR//KM transfer sequencer
+      // Advance exact Convert.c SCR//KM hybrid transfer state machine
       if (this.xfer) {
         const x = this.xfer;
-        x.elapsed += 1;
         if (x.type === 'BYP_TO_INV') {
-          if (x.fastEco) {
-            // ECO fast break-before-make (<4ms)
-            if (x.elapsed === 1) { this.byp_km = 0; this.byp_scr = 0; }
-            if (x.elapsed === 4) { this.inv_scr = 1; }
-            if (x.elapsed === 12) { this.inv_km = 1; }
-            if (x.elapsed >= 22) { this.inv_scr = 0; this.xfer = null; }
-          } else if (x.asyncBreak) {
-            if (x.elapsed === 1) { this.byp_km = 0; this.byp_scr = 0; }
-            if (x.elapsed === 7) { this.inv_scr = 1; }
-            if (x.elapsed === 15) { this.inv_km = 1; }
-            if (x.elapsed >= 25) { this.inv_scr = 0; this.xfer = null; }
-          } else {
-            // Synchronous 0ms seamless SCR-assisted transfer
-            if (x.elapsed === 1) { this.inv_scr = 1; }
-            if (x.elapsed === 4) { this.byp_km = 0; this.byp_scr = 0; }
-            if (x.elapsed === 12) { this.inv_km = 1; }
-            if (x.elapsed >= 22) { this.inv_scr = 0; this.xfer = null; }
+          // Exact Convert.c BYP_to_INV():
+          // 1) BYP_SCR_ON + BYP_KM_OFF while BYP_KM physically closed
+          if (this.byp_km === 1 && x.cntBreak < 3) {
+            this.byp_scr = 1;
+            this.byp_km_cmd = 0;
+          }
+          // 2) Once BYP_KM physically open, debounce 3ms then BYP_SCR_OFF + INV_SCR_ON + INV_KM_ON
+          if (this.byp_km === 0 && this.byp_km_cmd === 0) {
+            if (x.cntBreak < 3) {
+              x.cntBreak += 1;
+            }
+            if (x.cntBreak >= 3) {
+              this.byp_scr = 0;
+              this.inv_scr = 1;
+              this.inv_km_cmd = 1;
+              // 3) Once INV_KM physically closed, debounce 3ms then INV_SCR_OFF
+              if (this.inv_km === 1) {
+                x.cntClose += 1;
+                if (x.cntClose >= 3) {
+                  this.inv_scr = 0;
+                  this.last_blackout_ms = this.blackout_accum_ms;
+                  this.xfer = null;
+                }
+              } else {
+                x.cntClose = 0;
+              }
+            }
           }
         } else if (x.type === 'INV_TO_BYP') {
-          if (x.asyncBreak) {
-            if (x.elapsed === 1) { this.inv_km = 0; this.inv_scr = 0; }
-            if (x.elapsed === 7) { this.byp_scr = 1; }
-            if (x.elapsed === 15) { this.byp_km = 1; }
-            if (x.elapsed >= 25) { this.byp_scr = 0; this.xfer = null; }
-          } else {
-            if (x.elapsed === 1) { this.byp_scr = 1; }
-            if (x.elapsed === 4) { this.inv_km = 0; this.inv_scr = 0; }
-            if (x.elapsed === 12) { this.byp_km = 1; }
-            if (x.elapsed >= 22) { this.byp_scr = 0; this.xfer = null; }
+          // Exact Convert.c INV_to_BYP():
+          if (this.inv_km === 1 && x.cntBreak < 3) {
+            if (!x.fallTime) {
+              this.inv_scr = 1; // Synchronous: INV_SCR takes load so INV_KM opens arc-free
+            }
+            this.inv_km_cmd = 0;
           }
+          if (this.inv_km === 0 && this.inv_km_cmd === 0) {
+            if (x.fallTime && x.fallCnt < 6) {
+              // Asynchronous break-before-make deadtime (~6ms)
+              x.fallCnt += 1;
+            } else {
+              if (x.cntBreak < 3) {
+                x.cntBreak += 1;
+              }
+              if (x.cntBreak >= 3) {
+                this.inv_scr = 0;
+                this.byp_scr = 1;
+                this.byp_km_cmd = 1;
+                if (this.byp_km === 1) {
+                  x.cntClose += 1;
+                  if (x.cntClose >= 3) {
+                    this.byp_scr = 0;
+                    this.last_blackout_ms = this.blackout_accum_ms;
+                    this.xfer = null;
+                  }
+                } else {
+                  x.cntClose = 0;
+                }
+              }
+            }
+          }
+        } else if (x.type === 'BYP_TO_INV_FAST') {
+          // Exact Convert.c BYP_to_INV_Fast():
+          this.byp_scr = 0;
+          this.byp_km_cmd = 0;
+          this.inv_scr = 1;
+          if (this.byp_km === 0 && this.byp_km_cmd === 0) {
+            if (x.cntBreak < 3) x.cntBreak += 1;
+            if (x.cntBreak >= 3) {
+              this.inv_km_cmd = 1;
+            }
+          }
+          if (this.inv_km === 1) {
+            x.cntClose += 1;
+            if (x.cntClose >= 3) {
+              this.inv_scr = 0;
+              this.last_blackout_ms = this.blackout_accum_ms;
+              this.xfer = null;
+            }
+          } else {
+            x.cntClose = 0;
+          }
+        }
+
+        // Measure actual blackout duration (ms where neither bypass nor inverter path conducts)
+        if (this.xfer && !(this.byp_scr || this.byp_km || this.inv_scr || this.inv_km)) {
+          this.blackout_accum_ms += 1.0;
         }
       }
 
@@ -1620,8 +1780,10 @@ class FullBenchSimEngine {
     const warn_reasons = [];
     const fault_reasons = [];
 
-    if (Math.abs(this.delta_theta_deg) > 10.0) {
-      warn_reasons.push(`旁路與逆變不同相 (SyncErr Δθ=${this.delta_theta_deg.toFixed(0)}°)`);
+    const livePhDiffDeg = (angleDiffRad(this.theta_inv, this.theta_byp) * 180.0) / Math.PI;
+    if (!this._isSyncOk()) {
+      const dispDeg = Math.abs(this.delta_theta_deg) > 8.0 ? this.delta_theta_deg : livePhDiffDeg;
+      warn_reasons.push(`旁路與逆變不同相 (SyncErr Δθ=${dispDeg.toFixed(1)}°)`);
     }
     if (loadPct > 100.0 && onlineCnt > 0) {
       warn_reasons.push(`逆變過載告警 (Overload ${loadPct.toFixed(0)}%)`);
@@ -1663,7 +1825,8 @@ class FullBenchSimEngine {
 
     const pm_list = this.pms.map((pm, k) => {
       const ins = pm.inserted;
-      const diffDeg = ins ? (angleDiffRad(pm.theta_rad, this.theta_inv) * 180.0) / Math.PI : 0.0;
+      const refAngle = (invClosedCnt > 0 && !pm.is_master) ? this.theta_inv : this.theta_byp;
+      const diffDeg = ins ? (angleDiffRad(pm.theta_rad, refAngle) * 180.0) / Math.PI : 0.0;
       return {
         id: pm.id,
         addr: pm.id,
