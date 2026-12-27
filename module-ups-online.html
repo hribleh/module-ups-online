@@ -866,6 +866,7 @@ function makePm(id, inserted) {
     v_inv_rms: 0.0,
     v_inv_ref: 220.0,
     freq_inv_hz: 50.0,
+    pll_freq_hz: 50.0,
     theta_rad: 0.0,
     pll_ok: false,
     pll_lock_ms: 0,
@@ -1022,7 +1023,8 @@ class FullBenchSimEngine {
           pm.pll_lock_ms = 0;
           // Realistic initial free-running phase offset (~45 deg) so PLL lock-in is visible on Scope 1
           pm.theta_rad = wrapAngleRad(this.theta_byp + (45.0 * Math.PI) / 180.0);
-          pm.freq_inv_hz = 50.0;
+          pm.freq_inv_hz = this.byp_locked ? this.f_mains : this.f_byp;
+          pm.pll_freq_hz = pm.freq_inv_hz;
           pm.hotplug_on_sent = true;
         }
       }
@@ -1228,16 +1230,23 @@ class FullBenchSimEngine {
     // 1. Elect Master PM
     this._electMaster(false);
 
-    // 2. Advance AC source phases
+    // 2. Snapshot same-timestamp reference angles BEFORE advancing by dt (prevents 1ms = 18deg lead offset!)
+    const theta_inp_old = this.theta_inp;
+    const theta_byp_old = this.theta_byp;
+    const masterPm = this.master_pm_id > 0 ? this.pms[this.master_pm_id - 1] : null;
+    const master_theta_old = (masterPm && masterPm.inserted) ? masterPm.theta_rad : theta_byp_old;
+    const master_freq_old = (masterPm && masterPm.inserted) ? masterPm.freq_inv_hz : (bypOk ? fb_eff : 50.0);
+
     const omega_inp = TWO_PI * Math.max(1.0, this.f_mains);
     const omega_byp = TWO_PI * Math.max(1.0, fb_eff);
     this.theta_inp = wrapAngleRad(this.theta_inp + omega_inp * dt);
     this.theta_byp = wrapAngleRad(this.theta_byp + omega_byp * dt);
 
-    // Target PLL reference for Master PM: tracks Bypass (or Mains) + user delta_theta_deg
+    // Target PLL reference for Master PM at t_old and t_new
     const dthRad = (this.delta_theta_deg * Math.PI) / 180.0;
     const refFreq = bypOk ? fb_eff : (mainsOk ? this.f_mains : 50.0);
-    const refTheta = wrapAngleRad((bypOk ? this.theta_byp : this.theta_inp) + dthRad);
+    const refThetaOld = wrapAngleRad((bypOk ? theta_byp_old : theta_inp_old) + dthRad);
+    const refThetaNew = wrapAngleRad((bypOk ? this.theta_byp : this.theta_inp) + dthRad);
 
     // 3. Battery dynamics
     const anyInvClosedPre = this.pms.some(p => p.inserted && p.inv_rly_closed);
@@ -1261,16 +1270,12 @@ class FullBenchSimEngine {
     const loadKva = this.load_kw / Math.max(0.1, this.load_pf);
     const sysLoadPct = capKva > 0 ? (loadKva / capKva) * 100.0 : 0.0;
 
-    // Master PM updates first so Slaves track Master's Degree_Third over virtual CAN
-    const masterPm = this.master_pm_id > 0 ? this.pms[this.master_pm_id - 1] : null;
-    const updateOrder = [];
-    if (masterPm) updateOrder.push(masterPm);
-    for (const pm of this.pms) {
-      if (pm !== masterPm) updateOrder.push(pm);
-    }
+    // Critically-damped Type-2 PLL gains (wn = 2.2 rad/s, zeta = 0.9 -> smooth lock to 0.00deg, zero ringing)
+    const PLL_KP = (2.0 * 0.9 * 2.2) / TWO_PI;
+    const PLL_KI = (2.2 * 2.2) / TWO_PI;
 
     let closedPms = [];
-    for (const pm of updateOrder) {
+    for (const pm of this.pms) {
       if (!pm.inserted) {
         pm.v_inv_sub4 = [0, 0, 0, 0];
         continue;
@@ -1299,15 +1304,13 @@ class FullBenchSimEngine {
         pm.soft_finish_ms = 0;
         pm.pll_ok = false;
         pm.pll_lock_ms = 0;
+        pm.pll_freq_hz = refFreq;
+        pm.freq_inv_hz = refFreq;
       }
 
-      // PLL reference: Master tracks Bypass/Mains (+ delta_theta_deg); Slaves track Master via CAN sync
-      const pllTargetTheta = pm.is_master
-        ? refTheta
-        : (masterPm && masterPm.inserted ? masterPm.theta_rad : refTheta);
-      const pllTargetFreq = pm.is_master
-        ? refFreq
-        : (masterPm && masterPm.inserted ? masterPm.freq_inv_hz : refFreq);
+      // Same-timestamp PLL reference: Master tracks Bypass/Mains (+ delta_theta_deg); Slaves track Master
+      const pllTargetThetaOld = pm.is_master ? refThetaOld : master_theta_old;
+      const pllTargetFreq = pm.is_master ? refFreq : master_freq_old;
 
       if (pm.run_state === 2) {
         // WAITING
@@ -1315,8 +1318,9 @@ class FullBenchSimEngine {
         pm.inv_soft_starting = false;
         pm.inv_rly_closed = false;
         pm.soft_finish_ms = 0;
-        pm.freq_inv_hz = pllTargetFreq;
-        pm.theta_rad = pllTargetTheta;
+        pm.freq_inv_hz = refFreq;
+        pm.pll_freq_hz = refFreq;
+        pm.theta_rad = refThetaNew;
         pm.pll_ok = mainsOk || bypOk;
       } else if (pm.run_state === 3) {
         // STARTING (DC bus precharge + relay check ~1.0s)
@@ -1326,7 +1330,9 @@ class FullBenchSimEngine {
         pm.inv_rly_closed = false;
         pm.pll_ok = false;
         pm.pll_lock_ms = 0;
-        // Free-running at 50Hz until inverter enables
+        pm.pll_freq_hz = refFreq;
+        pm.freq_inv_hz = refFreq;
+        // Free-running at nominal freq until inverter soft-start enables
         pm.theta_rad = wrapAngleRad(pm.theta_rad + TWO_PI * pm.freq_inv_hz * dt);
         if (pm.starting_ms >= 1000 && pm.vdc_pos >= 375.0) {
           pm.run_state = 4; // INVRUNNING (soft-start phase)
@@ -1335,21 +1341,15 @@ class FullBenchSimEngine {
         }
       } else if (pm.run_state === 4) {
         // INVRUNNING:
-        // 1) Realistic DSP PLL phase-locking (frequency slew ~1.2 Hz/s toward target phase)
-        const pErr = angleDiffRad(pllTargetTheta, pm.theta_rad);
-        // PI-like frequency trim: pull phase smoothly at up to ±0.8 Hz so 45 deg locks in ~2.5s
-        const freqTrim = Math.max(-0.85, Math.min(0.85, pErr * 0.9));
-        const desiredFreq = pllTargetFreq + freqTrim;
-        const maxSlew = 0.0025; // 2.5 Hz/s slew limit
-        const fDiff = desiredFreq - pm.freq_inv_hz;
-        if (Math.abs(fDiff) <= maxSlew) pm.freq_inv_hz = desiredFreq;
-        else pm.freq_inv_hz += Math.sign(fDiff) * maxSlew;
+        // 1) Critically-damped Type-2 PLL compared at SAME timestamp (converges cleanly to 0.00 deg)
+        const pErr = angleDiffRad(pllTargetThetaOld, pm.theta_rad);
+        pm.pll_freq_hz = Math.max(44.0, Math.min(66.0, pm.pll_freq_hz + PLL_KI * pErr * dt));
+        const pTerm = Math.max(-1.5, Math.min(1.5, PLL_KP * pErr));
+        const instFreq = Math.max(44.0, Math.min(66.0, pm.pll_freq_hz + pTerm));
+        pm.freq_inv_hz = instFreq;
+        pm.theta_rad = wrapAngleRad(pm.theta_rad + TWO_PI * instFreq * dt);
 
-        // If already closely locked (<3 deg), add gentle proportional phase damping so it settles cleanly
-        const finePull = Math.abs(pErr) < 0.06 ? pErr * 0.015 : 0.0;
-        pm.theta_rad = wrapAngleRad(pm.theta_rad + TWO_PI * pm.freq_inv_hz * dt + finePull);
-
-        if (Math.abs(pErr) < (4.0 * Math.PI) / 180.0 && Math.abs(pm.freq_inv_hz - pllTargetFreq) < 0.35) {
+        if (Math.abs(pErr) < (4.0 * Math.PI) / 180.0 && Math.abs(pm.freq_inv_hz - pllTargetFreq) < 0.4) {
           pm.pll_lock_ms = Math.min(500, pm.pll_lock_ms + 1);
           if (pm.pll_lock_ms >= 350) pm.pll_ok = true;
         } else {
@@ -1402,7 +1402,7 @@ class FullBenchSimEngine {
       this.inv_freq_bus = masterPm.freq_inv_hz;
     } else {
       this.inv_v_bus = 0.0;
-      this.theta_inv = refTheta;
+      this.theta_inv = refThetaNew;
       this.inv_freq_bus = refFreq;
     }
 
