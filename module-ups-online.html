@@ -1,0 +1,2330 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Module UPS Online — UPS 整機雙韌體虛擬硬體整合驗證台 (STS + 6×20kVA DSP)</title>
+  <style>
+    :root {
+      --bg-base: #070b14;
+      --bg-panel: #0e1626;
+      --bg-card: #131e33;
+      --bg-inset: #090f1d;
+      --border: #233352;
+      --border-hi: #38bdf8;
+      --text-main: #e2e8f0;
+      --text-dim: #94a3b8;
+      --cyan: #22d3ee;
+      --amber: #f59e0b;
+      --green: #10b981;
+      --red: #ef4444;
+      --purple: #c084fc;
+      --pink: #f472b6;
+      --blue: #3b82f6;
+      --mono: 'Consolas', 'JetBrains Mono', 'Courier New', monospace;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: var(--bg-base);
+      color: var(--text-main);
+      font-family: 'Segoe UI', 'Microsoft JhengHei', system-ui, sans-serif;
+      font-size: 13px;
+      line-height: 1.4;
+      overflow-x: hidden;
+    }
+
+    button { touch-action: manipulation; }
+
+    /* 1. 頂部導覽列 */
+    .topbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      padding: 10px 16px;
+      background: linear-gradient(90deg, #0b1324 0%, #141c36 100%);
+      border-bottom: 1px solid var(--border);
+    }
+    .brand { display: flex; flex-direction: column; gap: 2px; }
+    .brand-title {
+      font-size: 16px;
+      font-weight: 800;
+      color: #f8fafc;
+      letter-spacing: 0.4px;
+    }
+    .brand-sub {
+      font-size: 11px;
+      color: var(--cyan);
+      font-family: var(--mono);
+    }
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .nav-btn {
+      text-decoration: none;
+      padding: 6px 12px;
+      border-radius: 5px;
+      font-size: 12px;
+      font-weight: 700;
+      background: #17233b;
+      color: #cbd5e1;
+      border: 1px solid #2b3f63;
+      cursor: pointer;
+      transition: all 0.15s;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .nav-btn:hover { background: #223458; color: #fff; }
+    .nav-btn.active {
+      background: linear-gradient(135deg, #6d28d9, #4f46e5);
+      color: #fff;
+      border-color: #a78bfa;
+      box-shadow: 0 0 12px rgba(139, 92, 246, 0.45);
+    }
+    .btn-reset {
+      background: #331926;
+      border-color: #be123c;
+      color: #fda4af;
+    }
+    .btn-reset:hover { background: #4c1d32; color: #fff; }
+
+    /* 狀態方塊燈橫幅 */
+    .status-ribbon {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      padding: 8px 16px;
+      background: #0b1120;
+      border-bottom: 1px solid var(--border);
+    }
+    .lamp-strip {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .sys-lamp {
+      min-width: 64px;
+      text-align: center;
+      padding: 5px 10px;
+      border-radius: 5px;
+      font-weight: 800;
+      font-size: 12px;
+      font-family: var(--mono);
+      background: #141d30;
+      color: #475569;
+      border: 1px solid #22304a;
+      transition: all 0.15s;
+    }
+    .sys-lamp.on-green { background: #064e3b; color: #6ee7b7; border-color: #10b981; box-shadow: 0 0 10px rgba(16, 185, 129, 0.4); }
+    .sys-lamp.on-blue  { background: #1e3a8a; color: #93c5fd; border-color: #3b82f6; box-shadow: 0 0 10px rgba(59, 130, 246, 0.4); }
+    .sys-lamp.on-cyan  { background: #0e4a5c; color: #67e8f9; border-color: #22d3ee; box-shadow: 0 0 10px rgba(34, 211, 238, 0.4); }
+    .sys-lamp.on-amber { background: #78350f; color: #fde68a; border-color: #f59e0b; box-shadow: 0 0 10px rgba(245, 158, 11, 0.4); }
+    .sys-lamp.on-red   { background: #7f1d1d; color: #fecaca; border-color: #ef4444; box-shadow: 0 0 12px rgba(239, 68, 68, 0.55); animation: pulseRed 1s infinite; }
+    .sys-lamp.on-eco   { background: #14532d; color: #86efac; border-color: #22c55e; box-shadow: 0 0 10px rgba(34, 197, 94, 0.4); }
+    @keyframes pulseRed { 0%,100%{opacity:1;} 50%{opacity:0.7;} }
+
+    .sys-kpis {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      font-family: var(--mono);
+      font-size: 12px;
+    }
+    .kpi-pill {
+      padding: 4px 10px;
+      border-radius: 5px;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .kpi-lbl { color: var(--text-dim); font-size: 11px; }
+    .kpi-val { color: #f8fafc; font-weight: 700; }
+
+    /* 主版面佈局 */
+    .main-container {
+      padding: 8px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .top-ctrl-grid {
+      display: grid;
+      grid-template-columns: 276px 1.05fr 1.62fr;
+      gap: 10px;
+      align-items: stretch;
+    }
+    @media (max-width: 1280px) {
+      .top-ctrl-grid { grid-template-columns: 1fr; }
+    }
+    .left-compact-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .panel {
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 10px;
+      display: flex;
+      flex-direction: column;
+    }
+    .panel-title {
+      font-size: 12.5px;
+      font-weight: 800;
+      color: #f1f5f9;
+      margin-bottom: 6px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 6px;
+      border-bottom: 1px solid #1d2b47;
+      padding-bottom: 4px;
+    }
+    .panel-sub {
+      font-size: 11px;
+      font-family: var(--mono);
+      color: var(--cyan);
+      font-weight: 600;
+    }
+
+    /* 左欄 1: 核心操作按鈕群 */
+    .op-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 5px;
+    }
+    .op-btn {
+      padding: 7px 4px;
+      border-radius: 5px;
+      font-size: 11.5px;
+      font-weight: 800;
+      border: 1px solid #223049;
+      background: #0b1220;
+      color: #64748b;
+      cursor: pointer;
+      transition: all 0.14s;
+      text-align: center;
+    }
+    .op-btn:hover { background: #131f36; color: #94a3b8; border-color: #33486b; }
+    .op-btn:active { transform: scale(0.98); }
+    .op-btn.btn-on.active-mode   { background: linear-gradient(135deg, #059669, #10b981); border-color: #6ee7b7; color: #ffffff; box-shadow: 0 0 12px rgba(16, 185, 129, 0.65); }
+    .op-btn.btn-off.active-mode  { background: linear-gradient(135deg, #b91c1c, #ef4444); border-color: #fca5a5; color: #ffffff; box-shadow: 0 0 12px rgba(239, 68, 68, 0.6); }
+    .op-btn.btn-eq.active-mode   { background: linear-gradient(135deg, #0284c7, #38bdf8); border-color: #bae6fd; color: #ffffff; box-shadow: 0 0 12px rgba(56, 189, 248, 0.65); }
+    .op-btn.btn-flt.active-mode  { background: linear-gradient(135deg, #1d4ed8, #3b82f6); border-color: #93c5fd; color: #ffffff; box-shadow: 0 0 12px rgba(59, 130, 246, 0.65); }
+    .op-btn.btn-eco.active-mode  { background: linear-gradient(135deg, #15803d, #22c55e); border-color: #86efac; color: #ffffff; box-shadow: 0 0 12px rgba(34, 197, 94, 0.7); }
+    .op-btn.btn-epo.active-mode  { background: linear-gradient(135deg, #be123c, #f43f5e); border-color: #fda4af; color: #ffffff; box-shadow: 0 0 14px rgba(251, 113, 133, 0.85); animation: pulseRed 0.9s infinite; }
+
+    .reason-pill {
+      padding: 4px 10px;
+      border-radius: 5px;
+      font-size: 12px;
+      font-weight: 700;
+      font-family: var(--mono);
+      background: #10192b;
+      border: 1px solid #223250;
+      color: #64748b;
+      transition: all 0.15s;
+    }
+    .reason-pill.has-warn {
+      background: #451a03;
+      border-color: #f59e0b;
+      color: #fde68a;
+    }
+    .reason-pill.has-fault {
+      background: #450a0a;
+      border-color: #ef4444;
+      color: #fecaca;
+    }
+
+    .eco-box {
+      margin-top: 5px;
+      padding: 4px 7px;
+      background: var(--bg-inset);
+      border: 1px solid #1e2d4a;
+      border-radius: 5px;
+    }
+    .eco-row {
+      display: flex;
+      justify-content: space-between;
+      font-size: 10.5px;
+      font-family: var(--mono);
+      margin-bottom: 3px;
+      color: #cbd5e1;
+    }
+    .progress-track {
+      width: 100%;
+      height: 7px;
+      background: #172033;
+      border-radius: 99px;
+      overflow: hidden;
+      border: 1px solid #293855;
+    }
+    .progress-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, #10b981, #22d3ee);
+      transition: width 0.08s linear;
+    }
+
+    /* 中欄 2: STS SCR//KM SVG 拓撲 */
+    .topo-wrap {
+      background: var(--bg-inset);
+      border: 1px solid #1c2c4a;
+      border-radius: 6px;
+      padding: 6px;
+      flex: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .topo-svg { width: 100%; height: 100%; max-height: 315px; display: block; }
+    @keyframes flowDash { to { stroke-dashoffset: -24; } }
+    .flow-anim { stroke-dasharray: 6 6; animation: flowDash 0.7s linear infinite; }
+
+    /* 左下 3: 信號源與負載控制 */
+    .ctrl-block {
+      margin-bottom: 5px;
+      padding-bottom: 5px;
+      border-bottom: 1px dashed #1f2f4d;
+    }
+    .ctrl-block:last-child { margin-bottom: 0; padding-bottom: 0; border-bottom: none; }
+    .slider-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 11px;
+      margin-bottom: 1px;
+    }
+    .slider-val {
+      font-family: var(--mono);
+      font-weight: 700;
+      color: var(--cyan);
+      font-size: 11px;
+    }
+    input[type="range"] {
+      width: 100%;
+      height: 16px;
+      accent-color: #38bdf8;
+      cursor: pointer;
+    }
+    .mini-btns {
+      display: flex;
+      gap: 4px;
+      flex-wrap: wrap;
+      margin-top: 3px;
+    }
+    .chip-btn {
+      padding: 3px 7px;
+      font-size: 10.5px;
+      font-weight: 700;
+      font-family: var(--mono);
+      border-radius: 4px;
+      border: 1px solid #2e4268;
+      background: #16233b;
+      color: #cbd5e1;
+      cursor: pointer;
+    }
+    .chip-btn:hover { background: #24385c; color: #fff; }
+    .chip-btn.active {
+      background: #0284c7;
+      border-color: #38bdf8;
+      color: #fff;
+    }
+    .chip-btn.warn { background: #451a03; border-color: #d97706; color: #fde68a; }
+    .chip-btn.danger { background: #450a0a; border-color: #dc2626; color: #fecaca; }
+    .chip-btn.ok { background: #064e3b; border-color: #10b981; color: #a7f3d0; }
+
+    .two-col-mini {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+    .lock-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 11.5px;
+      color: #fde68a;
+      cursor: pointer;
+    }
+
+    /* 右欄: 示波器 */
+    .scope-head-tools {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .legend-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      font-size: 11px;
+      font-family: var(--mono);
+      margin-bottom: 5px;
+    }
+    .leg-item { display: inline-flex; align-items: center; gap: 4px; }
+    .leg-swatch { width: 12px; height: 3px; display: inline-block; border-radius: 2px; }
+    canvas.scope-canvas {
+      width: 100%;
+      height: auto;
+      background: #050912;
+      border: 1px solid #1e2e4c;
+      border-radius: 6px;
+      display: block;
+    }
+
+    /* 底部: 6 台工業機櫃風格功率模組卡片 */
+    .pm-rack-grid {
+      display: grid;
+      grid-template-columns: repeat(6, 1fr);
+      gap: 10px;
+    }
+    @media (max-width: 1450px) { .pm-rack-grid { grid-template-columns: repeat(3, 1fr); } }
+    @media (max-width: 820px)  { .pm-rack-grid { grid-template-columns: repeat(2, 1fr); } }
+    @media (max-width: 520px)  { .pm-rack-grid { grid-template-columns: 1fr; } }
+
+    .pm-card {
+      background: linear-gradient(180deg, #121d33 0%, #0d1525 100%);
+      border: 1px solid #26395c;
+      border-radius: 8px;
+      padding: 8px 9px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      transition: border-color 0.15s, box-shadow 0.15s, opacity 0.15s;
+    }
+    .pm-card.selected-scope {
+      border-color: var(--pink);
+      box-shadow: 0 0 12px rgba(244, 114, 182, 0.32);
+    }
+    .pm-card.pulled {
+      opacity: 0.52;
+      border-style: dashed;
+    }
+    .pm-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 1px solid #1e2d4a;
+      padding-bottom: 4px;
+    }
+    .pm-name { font-weight: 800; font-size: 13px; font-family: var(--mono); color: #f8fafc; }
+    .role-badge {
+      padding: 2px 6px;
+      border-radius: 4px;
+      font-size: 10px;
+      font-weight: 800;
+      font-family: var(--mono);
+    }
+    .role-master { background: #78350f; color: #fde68a; border: 1px solid #f59e0b; }
+    .role-slave  { background: #1e293b; color: #93c5fd; border: 1px solid #3b82f6; }
+    .role-pulled { background: #1f2937; color: #9ca3af; border: 1px solid #4b5563; }
+
+    .pm-btn-row {
+      display: grid;
+      grid-template-columns: 1fr 1.25fr;
+      gap: 4px;
+    }
+    .pm-btn {
+      padding: 5px 5px;
+      border-radius: 4px;
+      font-size: 11px;
+      font-weight: 700;
+      border: 1px solid #334155;
+      background: #17243c;
+      color: #e2e8f0;
+      cursor: pointer;
+    }
+    .pm-btn:hover { background: #233759; }
+    .pm-btn.plug-in  { background: #064e3b; border-color: #10b981; color: #a7f3d0; }
+    .pm-btn.plug-out { background: #4c1d24; border-color: #e11d48; color: #fecdd3; }
+    .pm-btn.scope-sel.active { background: #831843; border-color: #f472b6; color: #fbcfe8; }
+
+    .pm-lamps {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 3px;
+    }
+    .pm-lamp {
+      font-size: 10px;
+      padding: 2px 4px;
+      border-radius: 3px;
+      background: #0a101d;
+      border: 1px solid #1b2842;
+      color: #64748b;
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      white-space: nowrap;
+      overflow: hidden;
+    }
+    .pm-dot { width: 6px; height: 6px; border-radius: 50%; background: #334155; flex-shrink: 0; }
+    .pm-lamp.lit { color: #d1fae5; border-color: #059669; background: #07271f; }
+    .pm-lamp.lit .pm-dot { background: #10b981; box-shadow: 0 0 6px #10b981; }
+    .pm-lamp.lit-amber { color: #fef3c7; border-color: #d97706; background: #2c1805; }
+    .pm-lamp.lit-amber .pm-dot { background: #f59e0b; box-shadow: 0 0 6px #f59e0b; }
+
+    .pm-metrics {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 3px 6px;
+      font-family: var(--mono);
+      font-size: 11px;
+      background: #09101c;
+      border: 1px solid #1a2742;
+      border-radius: 5px;
+      padding: 5px 6px;
+    }
+    .pm-m { display: flex; justify-content: space-between; }
+    .pm-ml { color: #64748b; }
+    .pm-mv { color: #e2e8f0; font-weight: 700; }
+
+    .mini-scope-wrap {
+      background: #050912;
+      border: 1px solid #1b2944;
+      border-radius: 4px;
+      padding: 2px;
+    }
+    canvas.mini-scope { width: 100%; height: 52px; display: block; }
+
+    /* CAN 總線監看條 */
+    .can-bar {
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 7px 12px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      overflow-x: auto;
+      font-family: var(--mono);
+      font-size: 11px;
+    }
+    .can-item {
+      padding: 2px 7px;
+      border-radius: 4px;
+      background: #0b1322;
+      border: 1px solid #1e2e4a;
+      white-space: nowrap;
+      color: #cbd5e1;
+    }
+
+    /* 手機版響應式微調 */
+    @media (max-width: 768px) {
+      .topbar { padding: 10px 12px; }
+      .brand-title { font-size: 14.5px; }
+      .brand-sub { font-size: 10px; }
+      .nav-links { width: 100%; }
+      .nav-btn { flex: 1 1 auto; justify-content: center; padding: 8px 10px; font-size: 12px; }
+      .status-ribbon { padding: 8px 12px; gap: 8px; }
+      .sys-kpis { width: 100%; gap: 6px; }
+      .kpi-pill { flex: 1 1 46%; font-size: 11px; padding: 4px 8px; }
+      .main-container { padding: 8px; }
+      .op-btn { padding: 10px 6px; font-size: 12px; }
+      .chip-btn { padding: 5px 9px; font-size: 11px; }
+      .pm-btn { padding: 7px 6px; font-size: 11.5px; }
+      input[type="range"] { height: 24px; }
+      .two-col-mini { grid-template-columns: 1fr; gap: 6px; }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- 1. 頂部導覽列 (已移除單元 1/2/3，僅保留 Module UPS Online 與 PLL 教學) -->
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-title">🚀 Module UPS Online — UPS 整機雙韌體虛擬硬體整合驗證台</div>
+      <div class="brand-sub">Microchip dsPIC33FJ128MC708A (STS) ⇄ Virtual CAN Bus ⇄ 6× TI TMS320F28335 20kVA DSP 線上互動模擬台</div>
+    </div>
+    <nav class="nav-links">
+      <a href="module-ups-online.html" class="nav-btn active">🚀 Module UPS Online</a>
+      <a href="ups_control_edu.html" class="nav-btn">📐 PLL 與控制教學台</a>
+      <button class="nav-btn btn-reset" onclick="postAct({action:'reset'})">↺ 重置整機模擬</button>
+    </nav>
+  </header>
+
+  <!-- 狀態方塊燈橫幅 -->
+  <section class="status-ribbon">
+    <div class="lamp-strip">
+      <div id="lamp_warn" class="sys-lamp">[WARN]</div>
+      <div id="lamp_fault" class="sys-lamp">[FAULT]</div>
+      <div id="warnFaultReason" class="reason-pill">狀態正常 · 無告警/故障</div>
+    </div>
+    <div class="sys-kpis">
+      <div class="kpi-pill"><span class="kpi-lbl">系統狀態:</span><span id="kpiSysState" class="kpi-val">--</span></div>
+      <div class="kpi-pill"><span class="kpi-lbl">主控模組 (Master PM):</span><span id="kpiMaster" class="kpi-val" style="color:var(--amber)">--</span></div>
+      <div class="kpi-pill"><span class="kpi-lbl">在線並機:</span><span id="kpiOnline" class="kpi-val" style="color:var(--cyan)">--</span></div>
+      <div class="kpi-pill"><span class="kpi-lbl">容量/負載率:</span><span id="kpiLoad" class="kpi-val" style="color:var(--green)">--</span></div>
+      <div class="kpi-pill"><span class="kpi-lbl">模擬時鐘:</span><span id="kpiTime" class="kpi-val">0.0s</span></div>
+    </div>
+  </section>
+
+  <!-- 主內容 -->
+  <main class="main-container">
+
+    <!-- 最上層三欄佈局 -->
+    <div class="top-ctrl-grid">
+
+      <!-- 左欄：1. 核心操作按鈕群 + 3. 信號源與負載控制面板 -->
+      <div class="left-compact-stack">
+
+        <!-- 1. 核心操作按鈕群 -->
+        <section class="panel">
+          <div class="panel-title">
+            <span>🎮 1. 核心操作按鈕群</span>
+            <span class="panel-sub" id="txtChargeStage">FLOAT</span>
+          </div>
+          <div class="op-grid">
+            <button id="btnPowerOn"  class="op-btn btn-on"  onclick="postAct({action:'power_on'})">【⚡ 系統開機】</button>
+            <button id="btnPowerOff" class="op-btn btn-off" onclick="postAct({action:'power_off'})">【🔴 系統關機】</button>
+            <button id="btnEqualize" class="op-btn btn-eq"  onclick="postAct({action:'bat_equalize'})">【🔋 電池均充】</button>
+            <button id="btnFloat"    class="op-btn btn-flt" onclick="postAct({action:'bat_float'})">【⚡ 電池浮充】</button>
+            <button id="btnEco"      class="op-btn btn-eco" onclick="postAct({action:'toggle_eco'})">【🌿 ECO 節能模式】</button>
+            <button id="btnEpo"      class="op-btn btn-epo" onclick="toggleEpo()">【🚨 EPO 急停】</button>
+          </div>
+          <div class="eco-box">
+            <div class="eco-row">
+              <span>ECO 轉旁路確認 (<span id="txtEcoCnt">0</span>/100)</span>
+              <span id="txtEcoPct" style="color:var(--cyan);font-weight:800;">0%</span>
+            </div>
+            <div class="progress-track">
+              <div id="ecoProgress" class="progress-fill"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 3. 信號源與負載控制面板 -->
+        <section class="panel" style="flex:1;">
+          <div class="panel-title">
+            <span>🎛️ 3. 信號源與負載控制面板</span>
+            <label class="lock-row" style="font-size:10.5px;">
+              <input type="checkbox" id="chkBypLock" checked onchange="sendSignal()" />
+              同源鎖定
+            </label>
+          </div>
+
+          <!-- Δθ 相角差偏移 -->
+          <div class="ctrl-block">
+            <div class="slider-head">
+              <span>旁路與逆變相角差 Δθ</span>
+              <span class="slider-val" id="valDeltaTheta">0°</span>
+            </div>
+            <input type="range" id="rngDeltaTheta" min="-180" max="180" step="1" value="0"
+                   oninput="dragStart(this); document.getElementById('valDeltaTheta').textContent=this.value+'°'; sendSignal()"
+                   onchange="dragEnd(this); sendSignal()" />
+            <div class="mini-btns">
+              <button class="chip-btn" onclick="setDeltaTheta(0)">0°</button>
+              <button class="chip-btn" onclick="setDeltaTheta(4)">4°</button>
+              <button class="chip-btn" onclick="setDeltaTheta(15)">15°</button>
+              <button class="chip-btn" onclick="setDeltaTheta(45)">45°</button>
+              <button class="chip-btn" onclick="setDeltaTheta(180)">180°</button>
+            </div>
+          </div>
+
+          <!-- Vbyp / fbyp 與 Vmains / fmains -->
+          <div class="ctrl-block two-col-mini">
+            <div>
+              <div class="slider-head"><span>旁路 Vbyp</span><span class="slider-val" id="valVbyp">220 V</span></div>
+              <input type="range" id="rngVbyp" min="0" max="280" step="1" value="220"
+                     oninput="dragStart(this); document.getElementById('valVbyp').textContent=this.value+' V'; sendSignal()"
+                     onchange="dragEnd(this); sendSignal()" />
+              <div class="slider-head" style="margin-top:2px;"><span>旁路 fbyp</span><span class="slider-val" id="valFbyp">50.0 Hz</span></div>
+              <input type="range" id="rngFbyp" min="45" max="65" step="0.1" value="50.0"
+                     oninput="dragStart(this); document.getElementById('valFbyp').textContent=Number(this.value).toFixed(1)+' Hz'; sendSignal()"
+                     onchange="dragEnd(this); sendSignal()" />
+            </div>
+            <div>
+              <div class="slider-head"><span>市電 Vmains</span><span class="slider-val" id="valVmains">220 V</span></div>
+              <input type="range" id="rngVmains" min="0" max="280" step="1" value="220"
+                     oninput="dragStart(this); document.getElementById('valVmains').textContent=this.value+' V'; sendSignal()"
+                     onchange="dragEnd(this); sendSignal()" />
+              <div class="slider-head" style="margin-top:2px;"><span>市電 fmains</span><span class="slider-val" id="valFmains">50.0 Hz</span></div>
+              <input type="range" id="rngFmains" min="45" max="65" step="0.1" value="50.0"
+                     oninput="dragStart(this); document.getElementById('valFmains').textContent=Number(this.value).toFixed(1)+' Hz'; sendSignal()"
+                     onchange="dragEnd(this); sendSignal()" />
+            </div>
+          </div>
+
+          <!-- 負載箱總功率 0~90 kW -->
+          <div class="ctrl-block">
+            <div class="slider-head">
+              <span>負載箱總功率 (0 ~ 90 kW)</span>
+              <span class="slider-val" id="valLoadKw">24.0 kW</span>
+            </div>
+            <input type="range" id="rngLoadKw" min="0" max="90" step="0.5" value="24"
+                   oninput="dragStart(this); document.getElementById('valLoadKw').textContent=Number(this.value).toFixed(1)+' kW'; sendSignal()"
+                   onchange="dragEnd(this); sendSignal()" />
+          </div>
+        </section>
+
+      </div>
+
+      <!-- 中欄：2. STS 混合式靜態開關硬體拓撲 (SCR // KM) -->
+      <section class="panel">
+        <div class="panel-title">
+          <span>🔌 2. STS 混合式靜態開關硬體拓撲 (SCR // KM)</span>
+          <span class="panel-sub" id="txtStsXfer">切換: 0 次 | 斷電: 0.00 ms</span>
+        </div>
+        <div class="topo-wrap">
+          <svg class="topo-svg" viewBox="0 0 420 218" xmlns="http://www.w3.org/2000/svg">
+            <rect x="0" y="0" width="420" height="218" fill="#070c17" rx="4" />
+
+            <!-- Bypass 輸入端子 (左上) -->
+            <rect x="6" y="8" width="116" height="36" rx="5" fill="#0d2238" stroke="#22d3ee" stroke-width="1.5"/>
+            <text x="64" y="23" text-anchor="middle" fill="#67e8f9" font-size="10" font-weight="bold">旁路交流源</text>
+            <text id="svgVbyp" x="64" y="37" text-anchor="middle" fill="#e2e8f0" font-size="10" font-family="Consolas">220.0 V</text>
+
+            <!-- 獨立市電方塊 -->
+            <rect id="svgMainsLampBox" x="6" y="60" width="116" height="30" rx="5" fill="#07271f" stroke="#10b981" stroke-width="1.5"/>
+            <circle id="svgMainsLampDot" cx="18" cy="75" r="4.5" fill="#10b981"/>
+            <text id="svgMainsLampTxt" x="28" y="78.5" fill="#d1fae5" font-size="10" font-weight="bold" font-family="Consolas">市電: 220V</text>
+
+            <!-- 市電 -> 6×PM 匯流排 -->
+            <line id="lineMainsToPm" x1="64" y1="90" x2="64" y2="112" stroke="#10b981" stroke-width="2.6" class="flow-anim"/>
+            <text id="txtMainsFlow" x="72" y="104" fill="#6ee7b7" font-size="8.5" font-weight="bold" font-family="Consolas">▼整流</text>
+
+            <!-- 6×PM 匯流排 -->
+            <rect x="6" y="112" width="116" height="42" rx="5" fill="#181628" stroke="#f59e0b" stroke-width="1.5"/>
+            <text x="64" y="129" text-anchor="middle" fill="#fcd34d" font-size="10.5" font-weight="bold">6×PM 匯流排</text>
+            <text id="svgVinvBus" x="64" y="145" text-anchor="middle" fill="#e2e8f0" font-size="9.5" font-family="Consolas">0.0V (0/4閉合)</text>
+
+            <!-- 6×PM 匯流排 ⇄ 電池方塊 -->
+            <line id="lineBatFlow" x1="64" y1="154" x2="64" y2="176" stroke="#22d3ee" stroke-width="2.6" class="flow-anim"/>
+            <text id="txtBatFlow" x="72" y="168" fill="#67e8f9" font-size="8.5" font-weight="bold" font-family="Consolas">▼充電</text>
+
+            <!-- 獨立電池方塊 -->
+            <rect id="svgBatLampBox" x="6" y="176" width="116" height="32" rx="5" fill="#082f49" stroke="#22d3ee" stroke-width="1.5"/>
+            <circle id="svgBatLampDot" cx="16" cy="192" r="4.5" fill="#22d3ee"/>
+            <text id="svgBatLampTxt" x="25" y="195.5" fill="#cffafe" font-size="9.5" font-weight="bold" font-family="Consolas">電池:±412V(95%)</text>
+
+            <!-- 匯流線 (旁路 -> SCR/KM) -->
+            <line id="lineBypIn" x1="122" y1="26" x2="142" y2="26" stroke="#334155" stroke-width="3"/>
+            <line x1="142" y1="14" x2="142" y2="46" stroke="#475569" stroke-width="2"/>
+            <line x1="142" y1="14" x2="164" y2="14" stroke="#475569" stroke-width="2"/>
+            <line x1="142" y1="46" x2="164" y2="46" stroke="#475569" stroke-width="2"/>
+
+            <!-- BYP_SCR -->
+            <rect id="boxBypScr" x="164" y="3" width="90" height="22" rx="4" fill="#111a2e" stroke="#334155" stroke-width="1.5"/>
+            <text id="txtBypScr" x="209" y="18" text-anchor="middle" fill="#64748b" font-size="10" font-weight="bold" font-family="Consolas">BYP_SCR: OFF</text>
+
+            <!-- BYP_KM -->
+            <rect id="boxBypKm" x="164" y="35" width="90" height="22" rx="4" fill="#111a2e" stroke="#334155" stroke-width="1.5"/>
+            <text id="txtBypKm" x="209" y="50" text-anchor="middle" fill="#64748b" font-size="10" font-weight="bold" font-family="Consolas">BYP_KM: OFF</text>
+
+            <!-- BYP 合流到輸出母線 -->
+            <line x1="254" y1="14" x2="276" y2="14" stroke="#475569" stroke-width="2"/>
+            <line x1="254" y1="46" x2="276" y2="46" stroke="#475569" stroke-width="2"/>
+            <line x1="276" y1="14" x2="276" y2="46" stroke="#475569" stroke-width="2"/>
+            <polyline id="lineBypOut" points="276,30 304,30 304,96" fill="none" stroke="#334155" stroke-width="3"/>
+
+            <!-- 匯流線 (逆變 -> SCR/KM) -->
+            <line id="lineInvIn" x1="122" y1="133" x2="142" y2="133" stroke="#334155" stroke-width="3"/>
+            <line x1="142" y1="117" x2="142" y2="149" stroke="#475569" stroke-width="2"/>
+            <line x1="142" y1="117" x2="164" y2="117" stroke="#475569" stroke-width="2"/>
+            <line x1="142" y1="149" x2="164" y2="149" stroke="#475569" stroke-width="2"/>
+
+            <!-- INV_SCR -->
+            <rect id="boxInvScr" x="164" y="106" width="90" height="22" rx="4" fill="#111a2e" stroke="#334155" stroke-width="1.5"/>
+            <text id="txtInvScr" x="209" y="121" text-anchor="middle" fill="#64748b" font-size="10" font-weight="bold" font-family="Consolas">INV_SCR: OFF</text>
+
+            <!-- INV_KM -->
+            <rect id="boxInvKm" x="164" y="138" width="90" height="22" rx="4" fill="#111a2e" stroke="#334155" stroke-width="1.5"/>
+            <text id="txtInvKm" x="209" y="153" text-anchor="middle" fill="#64748b" font-size="10" font-weight="bold" font-family="Consolas">INV_KM: OFF</text>
+
+            <!-- INV 合流到輸出母線 -->
+            <line x1="254" y1="117" x2="276" y2="117" stroke="#475569" stroke-width="2"/>
+            <line x1="254" y1="149" x2="276" y2="149" stroke="#475569" stroke-width="2"/>
+            <line x1="276" y1="117" x2="276" y2="149" stroke="#475569" stroke-width="2"/>
+            <polyline id="lineInvOut" points="276,133 304,133 304,96" fill="none" stroke="#334155" stroke-width="3"/>
+
+            <!-- 共用 AC 母線結點 -> OP_SW -> AC Load -->
+            <circle cx="304" cy="96" r="5" fill="#94a3b8"/>
+            <line id="lineLoadOut" x1="304" y1="96" x2="340" y2="96" stroke="#334155" stroke-width="3.5"/>
+
+            <rect x="340" y="64" width="74" height="64" rx="6" fill="#07271c" stroke="#10b981" stroke-width="1.5"/>
+            <text x="377" y="81" text-anchor="middle" fill="#6ee7b7" font-size="10.5" font-weight="bold">AC 負載箱</text>
+            <text id="svgVload" x="377" y="99" text-anchor="middle" fill="#f8fafc" font-size="11" font-weight="bold" font-family="Consolas">220.0 V</text>
+            <text id="svgIload" x="377" y="115" text-anchor="middle" fill="#c084fc" font-size="10.5" font-family="Consolas">45.5 A</text>
+          </svg>
+        </div>
+      </section>
+
+      <!-- 右上方：整合示波器 1 -->
+      <section class="panel">
+        <div class="panel-title">
+          <span>📈 示波器 1：系統與單模塊鎖相 / 緩起監視器 &amp; 4 通道靜態開關邏輯</span>
+          <div class="scope-head-tools">
+            <span class="panel-sub" id="txtScope1Pm">疊加監視: PM #1</span>
+            <span style="color:#475569;">|</span>
+            <span class="panel-sub" id="txtScope2Status">Live 0V 過零點穩定觸發</span>
+            <button id="btnScope2Live"   class="chip-btn active" onclick="postAct({action:'set_scope2', mode:'live'})">Live 過零觸發</button>
+            <button id="btnScope2Single" class="chip-btn" onclick="postAct({action:'set_scope2', mode:'single', arm:true})">🎯 Single 單次觸發 Arm</button>
+          </div>
+        </div>
+        <div class="legend-row">
+          <span class="leg-item"><span class="leg-swatch" style="background:var(--cyan)"></span> Vbyp</span>
+          <span class="leg-item"><span class="leg-swatch" style="background:var(--amber); border-top:2px dashed var(--amber)"></span> Vinv_bus</span>
+          <span class="leg-item"><span class="leg-swatch" style="background:var(--green)"></span> Vload</span>
+          <span class="leg-item"><span class="leg-swatch" style="background:var(--purple)"></span> Iload ±250A</span>
+          <span class="leg-item"><span class="leg-swatch" style="background:var(--pink)"></span> <span id="legVmod">Vmod,1</span></span>
+          <span style="color:#94a3b8; margin-left:4px;">| 下方 4 路邏輯: BYP_SCR, BYP_KM, INV_SCR, INV_KM</span>
+        </div>
+        <canvas id="canvasScope1" class="scope-canvas" width="900" height="305" style="flex:1;"></canvas>
+      </section>
+
+    </div>
+
+    <!-- 下層機櫃：6 台 20kVA 功率模組工業監控卡 -->
+    <section class="panel">
+      <div class="panel-title">
+        <span>🗄️ 6 × 20kVA 功率模組實機 DSP 韌體機櫃監控面板 (TI TMS320F28335 · 支援熱插拔自動並機與主從無縫仲裁)</span>
+        <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
+          <span id="svgCanHealth" style="font-family:var(--mono);font-size:11.5px;color:#6ee7b7;background:#07271f;border:1px solid #10b981;padding:2px 8px;border-radius:4px;">CAN 共bus: OK | Tx:0 Rx:0</span>
+          <span class="panel-sub">點擊「疊加至主示波器」即時比較該模塊緩起 / PLL 相位對齊</span>
+        </div>
+      </div>
+      <div id="pmRackGrid" class="pm-rack-grid"></div>
+    </section>
+
+    <!-- CAN 總線實時封包監看 -->
+    <section class="can-bar">
+      <span style="color:var(--cyan);font-weight:800;white-space:nowrap;">📡 Virtual CAN Monitor:</span>
+      <div id="canLogStrip" style="display:flex;gap:6px;align-items:center;"></div>
+    </section>
+  </main>
+
+<script>
+/* ============================================================================
+ * Pure Frontend Standalone Dual-Firmware UPS Simulation Engine
+ * Reproduces STS (dsPIC33FJ128MC708A) + 6x 20kVA Power Modules (TMS320F28335)
+ * + Virtual CAN Bus + 4kHz Oscilloscope + Single-Trigger Edge Capture
+ * ============================================================================ */
+
+const SYS_STATE_NAMES = {
+  0: 'SYSSTATE_CLOSE (待機閉鎖)',
+  1: 'SYSSTATE_STANDBY (待機)',
+  2: 'SYSSTATE_BYP (旁路供電)',
+  3: 'SYSSTATE_FAULT (故障保護斷開)',
+  4: 'SYSSTATE_INPTOINV (市電逆變供電)',
+  5: 'SYSSTATE_BATTOINV (電池逆變供電)',
+};
+
+const DSP_RUN_STATES = {
+  0: 'RESET',
+  1: 'SETTING',
+  2: 'WAITING',
+  3: 'STARTING',
+  4: 'INVRUNNING',
+  5: 'STOPPING',
+  6: 'FAULT_RETRY',
+  7: 'FAULT',
+};
+
+const SQRT2 = Math.SQRT2;
+const TWO_PI = 2 * Math.PI;
+
+function wrapAngleRad(a) {
+  let r = a % TWO_PI;
+  if (r < 0) r += TWO_PI;
+  return r;
+}
+
+function angleDiffRad(a, b) {
+  let d = (a - b) % TWO_PI;
+  if (d > Math.PI) d -= TWO_PI;
+  if (d < -Math.PI) d += TWO_PI;
+  return d;
+}
+
+function makePm(id, inserted) {
+  return {
+    id,
+    inserted,
+    is_master: false,
+    run_state: inserted ? 2 : 0, // 2 = WAITING
+    starting_ms: 0,
+    vdc_pos: inserted ? 400.0 : 0.0,
+    vdc_neg: inserted ? 400.0 : 0.0,
+    v_inv_rms: 0.0,
+    v_inv_ref: 220.0,
+    freq_inv_hz: 50.0,
+    theta_rad: 0.0,
+    pll_ok: false,
+    inv_soft_starting: false,
+    inv_rly_closed: false,
+    i_out_rms: 0.0,
+    load_pct: 0.0,
+    fault_flag: 0,
+    warning_flag: 0,
+    hotplug_on_sent: false,
+    v_inv_sub4: [0, 0, 0, 0],
+  };
+}
+
+class FullBenchSimEngine {
+  constructor() {
+    this.scope1Len = 640; // 160ms @ 4kHz
+    this.reset();
+  }
+
+  reset() {
+    this.v_mains = 220.0;
+    this.f_mains = 50.0;
+    this.v_byp = 220.0;
+    this.f_byp = 50.0;
+    this.byp_locked = true;
+    this.delta_theta_deg = 0.0;
+    this.load_kw = 24.0;
+    this.load_pf = 0.8;
+    this.bat_connected = true;
+    this.bat_soc_pct = 95.0;
+    this.bat_v_pos = 412.0;
+    this.bat_v_neg = 412.0;
+    this.charge_mode = 'FLOAT';
+    this.charge_stage = 3; // 2=EQUALIZE, 3=FLOAT
+    this.selected_pm = 1;
+    this.epo_active = false;
+    this.start_stop_set = 0; // 0=OFF (BYP), 1=ON (INV)
+    this.eco_set = 0;
+    this.eco_confirm_cnt = 0;
+    this.eco_accum_ms = 0;
+
+    // STS physical switch state
+    this.sys_run_state = 2; // SYSSTATE_BYP
+    this.byp_scr = 0;
+    this.byp_km = 1;
+    this.inv_scr = 0;
+    this.inv_km = 0;
+    this.op_sw = 1;
+    this.transfer_count = 0;
+    this.last_blackout_ms = 0.0;
+
+    // Active transfer sequencer
+    this.xfer = null; // { type: 'BYP_TO_INV'|'INV_TO_BYP', elapsed:0, asyncBreak:false, fastEco:false }
+
+    // Phases
+    this.theta_byp = 0.0;
+    this.theta_inp = 0.0;
+    this.theta_inv = 0.0;
+    this.v_load_rms = 220.0;
+    this.i_load_rms = 45.5;
+    this.inv_v_bus = 0.0;
+    this.inv_freq_bus = 50.0;
+
+    // CAN telemetry
+    this.can_tx_count = 0;
+    this.can_rx_count = 0;
+    this.can_log = [];
+
+    // 6 PMs (#1..#4 inserted, #5..#6 pulled)
+    this.pms = [
+      makePm(1, true),
+      makePm(2, true),
+      makePm(3, true),
+      makePm(4, true),
+      makePm(5, false),
+      makePm(6, false),
+    ];
+    this.master_pm_id = 1;
+    this.pms[0].is_master = true;
+
+    // 4 kHz scope buffers
+    this._clearScopeBuffers();
+
+    this.sim_time_ms = 0;
+    this._logCan('STS->PM', '0x500', 'STS', '0x08', '80 08 10 18 00 00 00 00');
+    this._logCan('PM->STS', '0x608', 'PM#1', '0x50', '01 50 01 02 01 90 00 00');
+
+    // Pre-fill 80ms of steady bypass waveform so Scope 1 is immediately populated on load
+    this.stepMs(80);
+    this.scope2_triggered = false;
+    this.scope2_armed = true;
+    this._scope2_post_cnt = 0;
+    this._scope2_frozen = null;
+  }
+
+  _clearScopeBuffers() {
+    this.s1_v_byp = [];
+    this.s1_v_inv_bus = [];
+    this.s1_v_load = [];
+    this.s1_i_load = [];
+    this.s1_v_mod = [[], [], [], [], [], []];
+    this.s1_byp_scr = [];
+    this.s1_byp_km = [];
+    this.s1_inv_scr = [];
+    this.s1_inv_km = [];
+
+    this.scope2_mode = 'live';
+    this.scope2_armed = true;
+    this.scope2_triggered = false;
+    this.scope2_trigger_reason = '';
+    this._scope2_post_cnt = 0;
+    this._scope2_frozen = null;
+    this._prev_logic_vec = null;
+  }
+
+  _pushRing(arr, val) {
+    arr.push(val);
+    if (arr.length > this.scope1Len) arr.shift();
+  }
+
+  _logCan(dir, id, src, cmd, data) {
+    this.can_log.unshift({ ms: this.sim_time_ms, dir, id, src, cmd, data });
+    if (this.can_log.length > 24) this.can_log.pop();
+    if (dir === 'STS->PM') this.can_tx_count++;
+    else this.can_rx_count++;
+  }
+
+  // ---------------- User Actions ----------------
+  handleAction(payload) {
+    const act = payload.action;
+    if (act === 'reset') {
+      this.reset();
+    } else if (act === 'power_on') {
+      if (this.epo_active) this._setEpo(false);
+      this.eco_set = 0;
+      this.eco_confirm_cnt = 0;
+      this.start_stop_set = 1;
+      this._logCan('STS->PM', '0x500', 'STS', '0x49', '80 49 00 00 00 01 00 00');
+      for (const pm of this.pms) {
+        if (pm.inserted && pm.run_state === 2) {
+          pm.run_state = 3; // STARTING
+          pm.starting_ms = 0;
+          pm.hotplug_on_sent = true;
+        }
+      }
+    } else if (act === 'power_off') {
+      this.eco_set = 0;
+      this.eco_confirm_cnt = 0;
+      this.start_stop_set = 0;
+      this._logCan('STS->PM', '0x500', 'STS', '0x49', '80 49 00 00 00 00 00 00');
+      if (this.inv_km || this.inv_scr) {
+        this._startTransfer('INV_TO_BYP', false);
+      }
+      for (const pm of this.pms) {
+        if (pm.inserted) {
+          pm.run_state = 2; // WAITING
+          pm.inv_rly_closed = false;
+          pm.inv_soft_starting = false;
+          pm.v_inv_rms = 0;
+          pm.i_out_rms = 0;
+          pm.load_pct = 0;
+          pm.hotplug_on_sent = false;
+        }
+      }
+    } else if (act === 'bat_equalize') {
+      this.charge_mode = 'EQUALIZE';
+      this.charge_stage = 2;
+      this.bat_v_pos = 428.0;
+      this.bat_v_neg = 428.0;
+      this._logCan('STS->PM', '0x500', 'STS', '0x08', '80 08 10 B8 02 00 00 00');
+    } else if (act === 'bat_float') {
+      this.charge_mode = 'FLOAT';
+      this.charge_stage = 3;
+      this.bat_v_pos = 412.0;
+      this.bat_v_neg = 412.0;
+      this._logCan('STS->PM', '0x500', 'STS', '0x08', '80 08 10 18 03 00 00 00');
+    } else if (act === 'toggle_eco') {
+      if (this.epo_active) return this.getSnapshot();
+      this.eco_set = this.eco_set ? 0 : 1;
+      this.eco_confirm_cnt = 0;
+      this.eco_accum_ms = 0;
+      this._logCan('STS->PM', '0x500', 'STS', '0x0E', `80 0E 00 0${this.eco_set} 00 00 00 00`);
+      if (!this.eco_set && this.start_stop_set === 1 && (this.byp_km || this.byp_scr)) {
+        // Exit ECO back to INV if PMs ready
+        const closedCnt = this.pms.filter(p => p.inserted && p.inv_rly_closed).length;
+        if (closedCnt > 0) this._startTransfer('BYP_TO_INV', false);
+      }
+    } else if (act === 'epo') {
+      this._setEpo(!!payload.trigger);
+    } else if (act === 'insert_pm') {
+      const idx = (payload.pm_id || 1) - 1;
+      if (idx >= 0 && idx < 6) {
+        const pm = makePm(idx + 1, true);
+        pm.vdc_pos = 120.0;
+        pm.vdc_neg = 120.0;
+        pm.theta_rad = wrapAngleRad(this.theta_inv + (Math.random() - 0.5) * 0.6);
+        this.pms[idx] = pm;
+        this._logCan('PM->STS', `0x${(0x600 | ((idx + 1) << 3)).toString(16).toUpperCase()}`, `PM#${idx + 1}`, '0x53', `0${idx + 1} 53 01 00 00 00 00 00`);
+        if (this.start_stop_set === 1 && !this.epo_active) {
+          pm.run_state = 3;
+          pm.hotplug_on_sent = true;
+          this._logCan('STS->PM', `0x${(0x700 | ((idx + 1) << 3)).toString(16).toUpperCase()}`, 'STS', '0x49', `${(0x80 | (idx + 1)).toString(16).toUpperCase()} 49 00 00 00 01 00 00`);
+        }
+      }
+    } else if (act === 'remove_pm') {
+      const idx = (payload.pm_id || 1) - 1;
+      if (idx >= 0 && idx < 6) {
+        const wasMaster = this.pms[idx].is_master;
+        this.pms[idx] = makePm(idx + 1, false);
+        this._logCan('PM->STS', `0x${(0x600 | ((idx + 1) << 3)).toString(16).toUpperCase()}`, `PM#${idx + 1}`, '0x5F', `0${idx + 1} 5F 00 00 00 00 00 00`);
+        if (wasMaster) {
+          this._electMaster(true);
+        }
+      }
+    } else if (act === 'set_selected_pm') {
+      if (payload.pm_id >= 1 && payload.pm_id <= 6) {
+        this.selected_pm = payload.pm_id;
+      }
+    } else if (act === 'set_signal') {
+      if (payload.delta_theta_deg !== undefined) this.delta_theta_deg = Number(payload.delta_theta_deg);
+      if (payload.byp_locked !== undefined) this.byp_locked = !!payload.byp_locked;
+      if (payload.v_mains !== undefined) this.v_mains = Number(payload.v_mains);
+      if (payload.f_mains !== undefined) this.f_mains = Number(payload.f_mains);
+      if (payload.v_byp !== undefined) this.v_byp = Number(payload.v_byp);
+      if (payload.f_byp !== undefined) this.f_byp = Number(payload.f_byp);
+      if (payload.load_kw !== undefined) this.load_kw = Math.max(0, Math.min(90, Number(payload.load_kw)));
+    } else if (act === 'set_scope2') {
+      if (payload.mode === 'live' || payload.mode === 'single') {
+        this.scope2_mode = payload.mode;
+      }
+      if (payload.arm || payload.mode === 'live') {
+        this.scope2_armed = true;
+        this.scope2_triggered = false;
+        this.scope2_trigger_reason = '';
+        this._scope2_post_cnt = 0;
+        this._scope2_frozen = null;
+      }
+    }
+    return this.getSnapshot();
+  }
+
+  _setEpo(active) {
+    this.epo_active = active;
+    if (active) {
+      this.start_stop_set = 0;
+      this.eco_set = 0;
+      this.eco_confirm_cnt = 0;
+      this.xfer = null;
+      this.byp_scr = 0;
+      this.byp_km = 0;
+      this.inv_scr = 0;
+      this.inv_km = 0;
+      this.op_sw = 0;
+      this.sys_run_state = 3; // FAULT
+      for (const pm of this.pms) {
+        if (pm.inserted) {
+          pm.run_state = 7; // FAULT
+          pm.inv_rly_closed = false;
+          pm.inv_soft_starting = false;
+          pm.v_inv_rms = 0;
+          pm.i_out_rms = 0;
+          pm.load_pct = 0;
+        }
+      }
+      this._logCan('STS->PM', '0x500', 'STS', '0xEE', '80 EE FF FF 00 00 00 00');
+    } else {
+      this.op_sw = 1;
+      this.byp_km = 1;
+      this.sys_run_state = 2; // BYP
+      for (const pm of this.pms) {
+        if (pm.inserted) {
+          pm.run_state = 2; // WAITING
+          pm.fault_flag = 0;
+        }
+      }
+      this._logCan('STS->PM', '0x500', 'STS', '0x01', '80 01 00 00 00 00 00 00');
+    }
+  }
+
+  _electMaster(logChange = false) {
+    let newMaster = 0;
+    for (const pm of this.pms) {
+      pm.is_master = false;
+      if (pm.inserted && newMaster === 0) {
+        newMaster = pm.id;
+      }
+    }
+    if (newMaster > 0) {
+      this.pms[newMaster - 1].is_master = true;
+    }
+    if (logChange && newMaster !== this.master_pm_id && newMaster > 0) {
+      this._logCan('PM->STS', `0x${(0x600 | (newMaster << 3)).toString(16).toUpperCase()}`, `PM#${newMaster}`, '0x5A', `0${newMaster} 5A 01 00 00 00 00 00`);
+    }
+    this.master_pm_id = newMaster;
+  }
+
+  _startTransfer(type, fastEco = false) {
+    if (this.xfer && this.xfer.type === type) return;
+    const asyncBreak = Math.abs(this.delta_theta_deg) > 10.0;
+    this.xfer = {
+      type,
+      elapsed: 0,
+      asyncBreak,
+      fastEco,
+    };
+    this.transfer_count++;
+    this.last_blackout_ms = fastEco ? 3.20 : (asyncBreak ? 6.00 : 0.00);
+  }
+
+  // ---------------- 1ms Coupled Step ----------------
+  stepMs(totalMs) {
+    const steps = Math.max(1, Math.min(260, Math.round(totalMs)));
+    for (let s = 0; s < steps; s++) {
+      this._step1ms();
+    }
+  }
+
+  _step1ms() {
+    this.sim_time_ms += 1;
+    const dt = 0.001;
+
+    const vb_eff = this.byp_locked ? this.v_mains : this.v_byp;
+    const fb_eff = this.byp_locked ? this.f_mains : this.f_byp;
+    const mainsOk = this.v_mains >= 165.0 && this.v_mains <= 260.0 && this.f_mains >= 45.5 && this.f_mains <= 64.5;
+    const bypOk = vb_eff >= 180.0 && vb_eff <= 255.0 && fb_eff >= 47.0 && fb_eff <= 63.0;
+    const syncOk = Math.abs(this.delta_theta_deg) <= 10.0;
+
+    // 1. Elect Master PM
+    this._electMaster(false);
+
+    // 2. Advance AC source phases
+    const omega_inp = TWO_PI * Math.max(1.0, this.f_mains);
+    const omega_byp = TWO_PI * Math.max(1.0, fb_eff);
+    this.theta_inp = wrapAngleRad(this.theta_inp + omega_inp * dt);
+    this.theta_byp = wrapAngleRad(this.theta_byp + omega_byp * dt);
+
+    // Target inverter phase (locked to bypass + delta_theta_deg when bypass is healthy)
+    const dthRad = (this.delta_theta_deg * Math.PI) / 180.0;
+    const target_inv_freq = bypOk ? fb_eff : 50.0;
+
+    // Smoothly slew inverter bus frequency (1 Hz/s real DSP PLL slew rate)
+    const freqErr = target_inv_freq - this.inv_freq_bus;
+    const maxSlew = 0.003; // 3 Hz/s for responsive interactive feel
+    if (Math.abs(freqErr) <= maxSlew) this.inv_freq_bus = target_inv_freq;
+    else this.inv_freq_bus += Math.sign(freqErr) * maxSlew;
+
+    const omega_inv = TWO_PI * this.inv_freq_bus;
+    const ideal_inv_theta = wrapAngleRad(this.theta_byp + dthRad);
+    if (bypOk && Math.abs(this.inv_freq_bus - fb_eff) <= 0.25) {
+      const pe = angleDiffRad(ideal_inv_theta, this.theta_inv);
+      this.theta_inv = wrapAngleRad(this.theta_inv + omega_inv * dt + pe * 0.08);
+    } else {
+      this.theta_inv = wrapAngleRad(this.theta_inv + omega_inv * dt);
+    }
+
+    // 3. Battery dynamics
+    const anyInvClosed = this.pms.some(p => p.inserted && p.inv_rly_closed);
+    const discharging = !this.epo_active && !mainsOk && anyInvClosed;
+    if (this.bat_connected) {
+      if (discharging) {
+        const targetBv = 385.0 + 18.0 * (this.bat_soc_pct / 100.0);
+        this.bat_soc_pct = Math.max(5.0, this.bat_soc_pct - 0.00003 * Math.max(1.0, this.load_kw));
+        this.bat_v_pos += (targetBv - this.bat_v_pos) * 0.01;
+      } else {
+        const targetBv = this.charge_mode === 'EQUALIZE' ? 428.0 : 412.0;
+        if (mainsOk) this.bat_soc_pct = Math.min(100.0, this.bat_soc_pct + 0.00001);
+        this.bat_v_pos += (targetBv - this.bat_v_pos) * 0.01;
+      }
+      this.bat_v_neg = this.bat_v_pos;
+    }
+
+    // 4. Advance 6x Power Module DSP state machines
+    const onlineCnt = this.pms.filter(p => p.inserted).length;
+    const capKva = onlineCnt * 20.0;
+    const loadKva = this.load_kw / Math.max(0.1, this.load_pf);
+    const sysLoadPct = capKva > 0 ? (loadKva / capKva) * 100.0 : 0.0;
+
+    let closedPms = [];
+    for (const pm of this.pms) {
+      if (!pm.inserted) {
+        pm.v_inv_sub4 = [0, 0, 0, 0];
+        continue;
+      }
+
+      // DC Bus precharge / regulation
+      const busTarget = (mainsOk || this.bat_v_pos > 350) ? 400.0 : 0.0;
+      if (this.epo_active) {
+        pm.vdc_pos += (0 - pm.vdc_pos) * 0.02;
+        pm.vdc_neg = pm.vdc_pos;
+        pm.v_inv_rms = 0;
+        pm.inv_rly_closed = false;
+        pm.inv_soft_starting = false;
+        pm.pll_ok = false;
+        pm.v_inv_sub4 = [0, 0, 0, 0];
+        continue;
+      }
+
+      pm.vdc_pos += (busTarget - pm.vdc_pos) * 0.006;
+      pm.vdc_neg = pm.vdc_pos;
+
+      // Auto-start hotplugged PM if system is ON
+      if (this.start_stop_set === 1 && pm.run_state === 2) {
+        pm.run_state = 3;
+        pm.starting_ms = 0;
+      }
+
+      if (pm.run_state === 2) {
+        // WAITING
+        pm.v_inv_rms = Math.max(0, pm.v_inv_rms - 0.8);
+        pm.inv_soft_starting = false;
+        pm.inv_rly_closed = false;
+        pm.pll_ok = mainsOk || bypOk;
+        pm.theta_rad = this.theta_inv;
+        pm.freq_inv_hz = this.inv_freq_bus;
+      } else if (pm.run_state === 3) {
+        // STARTING (DC bus precharge ~650ms)
+        pm.starting_ms += 1;
+        pm.v_inv_rms = 0;
+        pm.inv_soft_starting = false;
+        pm.inv_rly_closed = false;
+        pm.pll_ok = false;
+        pm.theta_rad = wrapAngleRad(pm.theta_rad + omega_inv * dt);
+        if (pm.starting_ms >= 650 && pm.vdc_pos >= 375.0) {
+          pm.run_state = 4; // INVRUNNING (soft-start phase)
+          pm.inv_soft_starting = true;
+        }
+      } else if (pm.run_state === 4) {
+        // INVRUNNING: Soft-start voltage ramp (0 -> 220V over ~900ms) + PLL lock to bus
+        pm.freq_inv_hz = this.inv_freq_bus;
+        const pErr = angleDiffRad(this.theta_inv, pm.theta_rad);
+        pm.theta_rad = wrapAngleRad(pm.theta_rad + omega_inv * dt + pErr * 0.025);
+        pm.pll_ok = Math.abs(pErr) < (5.0 * Math.PI) / 180.0;
+
+        if (pm.v_inv_rms < pm.v_inv_ref) {
+          pm.v_inv_rms = Math.min(pm.v_inv_ref, pm.v_inv_rms + 0.26);
+          pm.inv_soft_starting = true;
+        } else {
+          pm.inv_soft_starting = false;
+        }
+
+        if (pm.v_inv_rms >= 212.0 && pm.pll_ok) {
+          if (!pm.inv_rly_closed) {
+            pm.inv_rly_closed = true;
+            this._logCan('PM->STS', `0x${(0x600 | (pm.id << 3)).toString(16).toUpperCase()}`, `PM#${pm.id}`, '0x51', `0${pm.id} 51 04 01 DC 00 00 00`);
+          }
+        }
+      }
+
+      // 4x 250us sub-samples for this PM
+      const pmOmega = TWO_PI * pm.freq_inv_hz;
+      for (let sub = 0; sub < 4; sub++) {
+        const dtBack = (3 - sub) * 0.00025;
+        pm.v_inv_sub4[sub] = pm.v_inv_rms * SQRT2 * Math.sin(pm.theta_rad - pmOmega * dtBack);
+      }
+
+      if (pm.inv_rly_closed) closedPms.push(pm);
+    }
+
+    // 5. Inverter bus voltage
+    if (closedPms.length > 0) {
+      this.inv_v_bus = closedPms.reduce((acc, p) => acc + p.v_inv_rms, 0) / closedPms.length;
+    } else {
+      this.inv_v_bus = 0.0;
+    }
+
+    // 6. STS Transfer & Mode State Machine
+    if (!this.epo_active) {
+      // Automatic transfer triggers
+      if (this.xfer === null) {
+        if (this.start_stop_set === 1) {
+          const severeOverload = sysLoadPct > 130.0 && bypOk;
+          if (severeOverload && (this.inv_km || this.inv_scr)) {
+            this._startTransfer('INV_TO_BYP', false);
+          } else if (this.eco_set === 1) {
+            // ECO mode logic
+            const ecoHealthy = vb_eff >= 188.0 && vb_eff <= 248.0 && fb_eff >= 48.0 && fb_eff <= 52.0 && syncOk;
+            if (this.inv_km && !this.byp_km) {
+              if (ecoHealthy) {
+                this.eco_accum_ms += 1;
+                if (this.eco_accum_ms >= 30) { // 100 steps = ~3.0s
+                  this.eco_accum_ms = 0;
+                  this.eco_confirm_cnt = Math.min(100, this.eco_confirm_cnt + 1);
+                }
+                if (this.eco_confirm_cnt >= 100) {
+                  this._startTransfer('INV_TO_BYP', false);
+                }
+              } else {
+                this.eco_confirm_cnt = 0;
+                this.eco_accum_ms = 0;
+              }
+            } else if (this.byp_km && !this.inv_km) {
+              // Currently on ECO Bypass: if bypass fails -> fast transfer <4ms to INV!
+              if (!ecoHealthy && closedPms.length > 0) {
+                this.eco_confirm_cnt = 0;
+                this._startTransfer('BYP_TO_INV', true);
+              }
+            } else if (closedPms.length > 0 && !this.inv_km && !this.byp_km) {
+              this._startTransfer('BYP_TO_INV', false);
+            }
+          } else {
+            // Normal Online mode: transfer BYP -> INV once inverter bus is ready
+            this.eco_confirm_cnt = 0;
+            if (closedPms.length > 0 && (this.byp_km || this.byp_scr) && !this.inv_km && !severeOverload) {
+              this._startTransfer('BYP_TO_INV', false);
+            } else if (closedPms.length === 0 && (this.inv_km || this.inv_scr)) {
+              // All PMs pulled while on INV -> fall back to Bypass
+              this._startTransfer('INV_TO_BYP', false);
+            }
+          }
+        } else {
+          // System OFF -> Stay on Bypass
+          if (this.inv_km || this.inv_scr) {
+            this._startTransfer('INV_TO_BYP', false);
+          }
+        }
+      }
+
+      // Advance active hybrid SCR//KM transfer sequencer
+      if (this.xfer) {
+        const x = this.xfer;
+        x.elapsed += 1;
+        if (x.type === 'BYP_TO_INV') {
+          if (x.fastEco) {
+            // ECO fast break-before-make (<4ms)
+            if (x.elapsed === 1) { this.byp_km = 0; this.byp_scr = 0; }
+            if (x.elapsed === 4) { this.inv_scr = 1; }
+            if (x.elapsed === 12) { this.inv_km = 1; }
+            if (x.elapsed >= 22) { this.inv_scr = 0; this.xfer = null; }
+          } else if (x.asyncBreak) {
+            if (x.elapsed === 1) { this.byp_km = 0; this.byp_scr = 0; }
+            if (x.elapsed === 7) { this.inv_scr = 1; }
+            if (x.elapsed === 15) { this.inv_km = 1; }
+            if (x.elapsed >= 25) { this.inv_scr = 0; this.xfer = null; }
+          } else {
+            // Synchronous 0ms seamless SCR-assisted transfer
+            if (x.elapsed === 1) { this.inv_scr = 1; }
+            if (x.elapsed === 4) { this.byp_km = 0; this.byp_scr = 0; }
+            if (x.elapsed === 12) { this.inv_km = 1; }
+            if (x.elapsed >= 22) { this.inv_scr = 0; this.xfer = null; }
+          }
+        } else if (x.type === 'INV_TO_BYP') {
+          if (x.asyncBreak) {
+            if (x.elapsed === 1) { this.inv_km = 0; this.inv_scr = 0; }
+            if (x.elapsed === 7) { this.byp_scr = 1; }
+            if (x.elapsed === 15) { this.byp_km = 1; }
+            if (x.elapsed >= 25) { this.byp_scr = 0; this.xfer = null; }
+          } else {
+            if (x.elapsed === 1) { this.byp_scr = 1; }
+            if (x.elapsed === 4) { this.inv_km = 0; this.inv_scr = 0; }
+            if (x.elapsed === 12) { this.byp_km = 1; }
+            if (x.elapsed >= 22) { this.byp_scr = 0; this.xfer = null; }
+          }
+        }
+      }
+
+      // System run state code
+      const invPath = (this.inv_scr || this.inv_km) && closedPms.length > 0;
+      const bypPath = (this.byp_scr || this.byp_km);
+      if (invPath) {
+        this.sys_run_state = mainsOk ? 4 : 5; // INPTOINV or BATTOINV
+      } else if (bypPath) {
+        this.sys_run_state = 2; // BYP
+      } else {
+        this.sys_run_state = 1; // STANDBY
+      }
+    }
+
+    // 7. Output Load Voltage & Current Sharing
+    const bypCond = Boolean(this.byp_scr || this.byp_km);
+    const invCond = Boolean((this.inv_scr || this.inv_km) && closedPms.length > 0);
+    if (!this.op_sw) {
+      this.v_load_rms = 0.0;
+    } else if (invCond && !bypCond) {
+      this.v_load_rms = this.inv_v_bus;
+    } else if (bypCond && !invCond) {
+      this.v_load_rms = vb_eff;
+    } else if (bypCond && invCond) {
+      this.v_load_rms = 0.5 * (vb_eff + this.inv_v_bus);
+    } else {
+      this.v_load_rms = 0.0;
+    }
+
+    if (this.v_load_rms > 15.0) {
+      // 3-phase per-phase RMS current: S_3ph / (3 * V_ph)
+      const s_va = (this.load_kw * 1000.0) / Math.max(0.1, this.load_pf);
+      this.i_load_rms = s_va / (3.0 * Math.max(50.0, this.v_load_rms));
+    } else {
+      this.i_load_rms = 0.0;
+    }
+
+    const nClosed = closedPms.length;
+    for (const pm of this.pms) {
+      if (pm.inserted && pm.inv_rly_closed && invCond && nClosed > 0) {
+        pm.i_out_rms = this.i_load_rms / nClosed;
+        pm.load_pct = (loadKva / (nClosed * 20.0)) * 100.0;
+      } else {
+        pm.i_out_rms = 0.0;
+        pm.load_pct = 0.0;
+      }
+    }
+
+    // Periodic CAN heartbeat counter increment
+    if (this.sim_time_ms % 20 === 0) {
+      this.can_tx_count += 1;
+      this.can_rx_count += onlineCnt;
+    }
+
+    // 8. Record 4 kHz Scope Samples & Single-Trigger Edge Detection
+    this._recordScope1ms(vb_eff, fb_eff, bypCond, invCond, closedPms);
+  }
+
+  _recordScope1ms(vb_eff, fb_eff, bypCond, invCond, closedPms) {
+    const omega_b = TWO_PI * Math.max(1.0, fb_eff);
+    const omega_i = TWO_PI * Math.max(1.0, this.inv_freq_bus);
+    const phi_load = Math.acos(Math.max(0.1, Math.min(1.0, this.load_pf)));
+
+    for (let sub = 0; sub < 4; sub++) {
+      const dtBack = (3 - sub) * 0.00025;
+      const thB = this.theta_byp - omega_b * dtBack;
+      const thI = this.theta_inv - omega_i * dtBack;
+      const vbSub = vb_eff * SQRT2 * Math.sin(thB);
+
+      let viSub = 0.0;
+      if (closedPms.length > 0) {
+        for (const p of closedPms) viSub += p.v_inv_sub4[sub];
+        viSub /= closedPms.length;
+      } else {
+        viSub = this.inv_v_bus * SQRT2 * Math.sin(thI);
+      }
+
+      let vlSub = 0.0;
+      let ilSub = 0.0;
+      if (!this.op_sw) {
+        vlSub = 0.0; ilSub = 0.0;
+      } else if (invCond && !bypCond) {
+        vlSub = viSub;
+        ilSub = this.i_load_rms * SQRT2 * Math.sin(thI - phi_load);
+      } else if (bypCond && !invCond) {
+        vlSub = vbSub;
+        ilSub = this.i_load_rms * SQRT2 * Math.sin(thB - phi_load);
+      } else if (bypCond && invCond) {
+        vlSub = 0.5 * (vbSub + viSub);
+        ilSub = this.i_load_rms * SQRT2 * Math.sin(thI - phi_load);
+      }
+
+      this._pushRing(this.s1_v_byp, vbSub);
+      this._pushRing(this.s1_v_inv_bus, viSub);
+      this._pushRing(this.s1_v_load, vlSub);
+      this._pushRing(this.s1_i_load, ilSub);
+      this._pushRing(this.s1_byp_scr, this.byp_scr);
+      this._pushRing(this.s1_byp_km, this.byp_km);
+      this._pushRing(this.s1_inv_scr, this.inv_scr);
+      this._pushRing(this.s1_inv_km, this.inv_km);
+      for (let k = 0; k < 6; k++) {
+        this._pushRing(this.s1_v_mod[k], this.pms[k].inserted ? this.pms[k].v_inv_sub4[sub] : 0.0);
+      }
+    }
+
+    // Single-Trigger Edge Detector on 4 STS switches
+    const curVec = [this.byp_scr, this.byp_km, this.inv_scr, this.inv_km];
+    if (this._prev_logic_vec) {
+      const changed = curVec.some((v, idx) => v !== this._prev_logic_vec[idx]);
+      if (changed && this.scope2_mode === 'single' && this.scope2_armed && !this.scope2_triggered && this._scope2_post_cnt === 0) {
+        const names = ['BYP_SCR', 'BYP_KM', 'INV_SCR', 'INV_KM'];
+        const reasons = [];
+        for (let i = 0; i < 4; i++) {
+          if (curVec[i] !== this._prev_logic_vec[i]) reasons.push(`${names[i]}->${curVec[i]}`);
+        }
+        this.scope2_trigger_reason = reasons.join(', ') || 'STS EDGE';
+        this._scope2_post_cnt = 35;
+      }
+    }
+    this._prev_logic_vec = curVec;
+
+    if (this._scope2_post_cnt > 0) {
+      this._scope2_post_cnt -= 1;
+      if (this._scope2_post_cnt === 0 && this.scope2_mode === 'single') {
+        this.scope2_triggered = true;
+        this.scope2_armed = false;
+        this._scope2_frozen = this._buildScopeWindow(240);
+      }
+    }
+  }
+
+  _findZeroCross(trigSrc, winPts) {
+    const n = trigSrc.length;
+    if (n <= winPts + 1) return { idx: Math.max(0, n - winPts), frac: 0, interp: false };
+    let trigIdx = n - winPts - 1;
+    let frac = 0.0;
+    for (let i = n - winPts - 1; i > 0; i--) {
+      const v0 = trigSrc[i - 1];
+      const v1 = trigSrc[i];
+      if (v0 <= 0.0 && v1 > 0.0) {
+        trigIdx = i - 1;
+        frac = (v1 > v0) ? Math.max(0, Math.min(1, -v0 / (v1 - v0))) : 0.0;
+        break;
+      }
+    }
+    return { idx: trigIdx, frac, interp: true };
+  }
+
+  _extractInterp(arr, zc, winPts) {
+    if (!zc.interp) return arr.slice(-winPts);
+    const out = new Array(winPts);
+    const base = zc.idx;
+    const f = zc.frac;
+    for (let j = 0; j < winPts; j++) {
+      out[j] = arr[base + j] + f * (arr[base + j + 1] - arr[base + j]);
+    }
+    return out;
+  }
+
+  _buildScopeWindow(winPts) {
+    const maxAbs = (arr) => {
+      let m = 0;
+      const start = Math.max(0, arr.length - 320);
+      for (let i = start; i < arr.length; i++) {
+        const a = Math.abs(arr[i]);
+        if (a > m) m = a;
+      }
+      return m;
+    };
+    const trigSrc = maxAbs(this.s1_v_byp) > 25 ? this.s1_v_byp
+      : (maxAbs(this.s1_v_load) > 25 ? this.s1_v_load : this.s1_v_inv_bus);
+    const zc = this._findZeroCross(trigSrc, winPts);
+    const base = zc.idx;
+
+    return {
+      v_byp: this._extractInterp(this.s1_v_byp, zc, winPts),
+      v_inv_bus: this._extractInterp(this.s1_v_inv_bus, zc, winPts),
+      v_load: this._extractInterp(this.s1_v_load, zc, winPts),
+      i_load: this._extractInterp(this.s1_i_load, zc, winPts),
+      v_mods: this.s1_v_mod.map(a => this._extractInterp(a, zc, winPts)),
+      byp_scr: zc.interp ? this.s1_byp_scr.slice(base, base + winPts) : this.s1_byp_scr.slice(-winPts),
+      byp_km: zc.interp ? this.s1_byp_km.slice(base, base + winPts) : this.s1_byp_km.slice(-winPts),
+      inv_scr: zc.interp ? this.s1_inv_scr.slice(base, base + winPts) : this.s1_inv_scr.slice(-winPts),
+      inv_km: zc.interp ? this.s1_inv_km.slice(base, base + winPts) : this.s1_inv_km.slice(-winPts),
+      captured_ms: this.sim_time_ms,
+    };
+  }
+
+  getSnapshot() {
+    const vb_eff = this.byp_locked ? this.v_mains : this.v_byp;
+    const fb_eff = this.byp_locked ? this.f_mains : this.f_byp;
+    const mainsOk = this.v_mains >= 165.0 && this.v_mains <= 260.0;
+    const onlineCnt = this.pms.filter(p => p.inserted).length;
+    const invClosedCnt = this.pms.filter(p => p.inserted && p.inv_rly_closed).length;
+    const capKva = onlineCnt * 20;
+    const loadKva = this.load_kw / Math.max(0.1, this.load_pf);
+    const loadPct = capKva > 0 ? (loadKva / capKva) * 100.0 : 0.0;
+
+    // Warnings & Faults
+    const warn_reasons = [];
+    const fault_reasons = [];
+
+    if (Math.abs(this.delta_theta_deg) > 10.0) {
+      warn_reasons.push(`旁路與逆變不同相 (SyncErr Δθ=${this.delta_theta_deg.toFixed(0)}°)`);
+    }
+    if (loadPct > 100.0 && onlineCnt > 0) {
+      warn_reasons.push(`逆變過載告警 (Overload ${loadPct.toFixed(0)}%)`);
+    }
+    if (this.bat_soc_pct < 20.0) {
+      warn_reasons.push('電池電壓過低告警 (BatVoltLow)');
+    }
+    if (this.v_mains < 165.0 || this.v_mains > 260.0) {
+      warn_reasons.push(`市電電壓異常 (Vmains=${this.v_mains.toFixed(0)}V)`);
+    }
+    if (this.f_mains < 46.0 || this.f_mains > 64.0) {
+      warn_reasons.push(`市電頻率異常 (fmains=${this.f_mains.toFixed(1)}Hz)`);
+    }
+    if (vb_eff < 180.0 || vb_eff > 255.0) {
+      warn_reasons.push(`旁路電壓異常 (Vbyp=${vb_eff.toFixed(0)}V)`);
+    }
+    if (fb_eff < 47.0 || fb_eff > 63.0) {
+      warn_reasons.push(`旁路頻率異常 (fbyp=${fb_eff.toFixed(1)}Hz)`);
+    }
+
+    if (this.epo_active) {
+      warn_reasons.push('EPO 緊急停機觸發 (EPO)');
+      fault_reasons.push('EPO 緊急停機保護斷開 (EPO Active)');
+    }
+    if (loadPct > 130.0 && onlineCnt > 0) {
+      fault_reasons.push(`嚴重過載保護跳脫 (${loadPct.toFixed(0)}% → 轉旁路)`);
+    }
+    if (onlineCnt === 0) {
+      warn_reasons.push('無功率模組在線 (0/6 PM)');
+    }
+
+    const is_warn = warn_reasons.length > 0;
+    const is_fault = fault_reasons.length > 0 || this.sys_run_state === 3;
+
+    // Mini-scope window (160 pts = 40 ms = 2 cycles)
+    const miniWin = this._buildScopeWindow(160);
+    const hasInvWave = miniWin.v_inv_bus.some(v => Math.abs(v) > 5.0);
+    const refBusWave = hasInvWave ? miniWin.v_inv_bus : miniWin.v_byp;
+
+    const pm_list = this.pms.map((pm, k) => {
+      const ins = pm.inserted;
+      const diffDeg = ins ? (angleDiffRad(pm.theta_rad, this.theta_inv) * 180.0) / Math.PI : 0.0;
+      return {
+        id: pm.id,
+        addr: pm.id,
+        inserted: ins,
+        is_master: ins && pm.id === this.master_pm_id,
+        run_state: ins ? pm.run_state : 0,
+        run_state_name: ins ? (DSP_RUN_STATES[pm.run_state] || 'OFF') : 'PULLED',
+        lamps: {
+          mains_ok: ins && mainsOk && !this.epo_active,
+          pfc_on: ins && mainsOk && pm.vdc_pos > 320 && !this.epo_active,
+          bus_ready: ins && pm.vdc_pos >= 375 && !this.epo_active,
+          inv_soft: ins && pm.inv_soft_starting,
+          pll_lock: ins && pm.pll_ok,
+          inv_rly: ins && pm.inv_rly_closed,
+        },
+        vdc_pos: ins ? pm.vdc_pos : 0.0,
+        vdc_neg: ins ? pm.vdc_neg : 0.0,
+        v_inv_rms: ins ? pm.v_inv_rms : 0.0,
+        v_inv_ref: ins ? pm.v_inv_ref : 0.0,
+        delta_theta_deg: diffDeg,
+        i_out_rms: ins ? pm.i_out_rms : 0.0,
+        load_pct: ins ? pm.load_pct : 0.0,
+        freq_hz: ins ? pm.freq_inv_hz : 0.0,
+        mini_scope: {
+          ref: refBusWave,
+          mod: miniWin.v_mods[k],
+        },
+      };
+    });
+
+    // Unified Scope 1 (240 pts = 60 ms = 3 cycles)
+    const scWin = (this.scope2_mode === 'single' && this._scope2_frozen)
+      ? this._scope2_frozen
+      : this._buildScopeWindow(240);
+    const selIdx = Math.max(0, Math.min(5, this.selected_pm - 1));
+
+    return {
+      sim_time_ms: this.sim_time_ms,
+      selected_pm: this.selected_pm,
+      sys_run_state: this.sys_run_state,
+      sys_run_state_name: SYS_STATE_NAMES[this.sys_run_state] || 'UNKNOWN',
+      start_stop_set: this.start_stop_set,
+      eco_set: this.eco_set,
+      eco_confirm_cnt: this.eco_confirm_cnt,
+      eco_confirm_pct: Math.min(100, this.eco_confirm_cnt),
+      charge_stage: this.charge_stage,
+      master_pm_id: this.master_pm_id,
+      online_cnt: onlineCnt,
+      inv_closed_cnt: invClosedCnt,
+      capacity_kva: capKva,
+      load_kw: Number(this.load_kw.toFixed(1)),
+      load_pct: Number(loadPct.toFixed(1)),
+      lamps: {
+        warn: is_warn,
+        fault: is_fault,
+        eco: this.eco_set === 1,
+      },
+      warn_reasons,
+      fault_reasons,
+      sts: {
+        byp_scr: Boolean(this.byp_scr),
+        byp_km: Boolean(this.byp_km),
+        inv_scr: Boolean(this.inv_scr),
+        inv_km: Boolean(this.inv_km),
+        op_sw: Boolean(this.op_sw),
+        epo: this.epo_active,
+        byp_v: vb_eff,
+        inp_v: this.v_mains,
+        inv_v: this.inv_v_bus,
+        v_load: this.v_load_rms,
+        i_load: this.i_load_rms,
+        bat_v_pos: this.bat_v_pos,
+        bat_v_neg: this.bat_v_neg,
+        bat_soc_pct: this.bat_soc_pct,
+        transfer_count: this.transfer_count,
+        last_blackout_ms: this.last_blackout_ms,
+        can_joint_ok: onlineCnt > 0,
+        can_tx_count: this.can_tx_count,
+        can_rx_count: this.can_rx_count,
+      },
+      signals: {
+        delta_theta_deg: this.delta_theta_deg,
+        v_byp: vb_eff,
+        f_byp: fb_eff,
+        byp_locked: this.byp_locked,
+        v_mains: this.v_mains,
+        f_mains: this.f_mains,
+        load_kw: this.load_kw,
+      },
+      pms: pm_list,
+      scope1: {
+        v_byp: scWin.v_byp,
+        v_inv_bus: scWin.v_inv_bus,
+        v_load: scWin.v_load,
+        i_load: scWin.i_load,
+        v_mod: scWin.v_mods[selIdx] || [],
+        byp_scr: scWin.byp_scr,
+        byp_km: scWin.byp_km,
+        inv_scr: scWin.inv_scr,
+        inv_km: scWin.inv_km,
+        selected_pm: this.selected_pm,
+        mode: this.scope2_mode,
+        armed: this.scope2_armed,
+        triggered: this.scope2_triggered,
+        trigger_reason: this.scope2_trigger_reason,
+        captured_ms: scWin.captured_ms,
+      },
+      can_log: this.can_log,
+    };
+  }
+}
+
+/* ============================================================================
+ * UI Binding & Rendering (100% Standalone — Zero Backend Dependency)
+ * ============================================================================ */
+const sim = new FullBenchSimEngine();
+const draggingIds = new Set();
+function dragStart(el) { draggingIds.add(el.id); }
+function dragEnd(el)   { draggingIds.delete(el.id); }
+
+let latestSnap = null;
+let cardsBuilt = false;
+
+function postAct(payload) {
+  latestSnap = sim.handleAction(payload);
+  renderSnapshot(latestSnap);
+}
+
+function sendSignal() {
+  const payload = {
+    action: 'set_signal',
+    delta_theta_deg: parseFloat(document.getElementById('rngDeltaTheta').value),
+    v_byp: parseFloat(document.getElementById('rngVbyp').value),
+    f_byp: parseFloat(document.getElementById('rngFbyp').value),
+    byp_locked: document.getElementById('chkBypLock').checked,
+    v_mains: parseFloat(document.getElementById('rngVmains').value),
+    f_mains: parseFloat(document.getElementById('rngFmains').value),
+    load_kw: parseFloat(document.getElementById('rngLoadKw').value),
+  };
+  postAct(payload);
+}
+
+function setDeltaTheta(deg) {
+  const el = document.getElementById('rngDeltaTheta');
+  el.value = deg;
+  document.getElementById('valDeltaTheta').textContent = deg + '°';
+  sendSignal();
+}
+
+function toggleEpo() {
+  const active = latestSnap && latestSnap.sts && latestSnap.sts.epo;
+  postAct({ action: 'epo', trigger: !active });
+}
+
+function buildPmCards() {
+  if (cardsBuilt) return;
+  cardsBuilt = true;
+  const grid = document.getElementById('pmRackGrid');
+  grid.innerHTML = '';
+  for (let i = 1; i <= 6; i++) {
+    const card = document.createElement('div');
+    card.className = 'pm-card';
+    card.id = `pmCard_${i}`;
+    card.innerHTML = `
+      <div class="pm-head">
+        <span class="pm-name">PM #${i} (20kVA)</span>
+        <span id="pmRole_${i}" class="role-badge role-slave">SLAVE</span>
+      </div>
+      <div class="pm-btn-row">
+        <button id="pmPlugBtn_${i}" class="pm-btn plug-out" onclick="togglePlug(${i})">拔出模塊</button>
+        <button id="pmScopeBtn_${i}" class="pm-btn scope-sel" onclick="postAct({action:'set_selected_pm', pm_id:${i}})">疊加至主示波器</button>
+      </div>
+      <div class="pm-lamps">
+        <div id="pmLamp_${i}_mains" class="pm-lamp"><span class="pm-dot"></span>市電正常</div>
+        <div id="pmLamp_${i}_pfc"   class="pm-lamp"><span class="pm-dot"></span>PFC 運行</div>
+        <div id="pmLamp_${i}_bus"   class="pm-lamp"><span class="pm-dot"></span>BUS 就緒</div>
+        <div id="pmLamp_${i}_soft"  class="pm-lamp"><span class="pm-dot"></span>INV 緩起</div>
+        <div id="pmLamp_${i}_pll"   class="pm-lamp"><span class="pm-dot"></span>PLL 鎖相</div>
+        <div id="pmLamp_${i}_rly"   class="pm-lamp"><span class="pm-dot"></span>INV_RLY 閉合</div>
+      </div>
+      <div class="pm-metrics">
+        <div class="pm-m"><span class="pm-ml">V_bus:</span><span id="pmVbus_${i}" class="pm-mv">0V</span></div>
+        <div class="pm-m"><span class="pm-ml">V_inv:</span><span id="pmVinv_${i}" class="pm-mv">0V</span></div>
+        <div class="pm-m"><span class="pm-ml">Δθ:</span><span id="pmDth_${i}" class="pm-mv">0.0°</span></div>
+        <div class="pm-m"><span class="pm-ml">I_out:</span><span id="pmIout_${i}" class="pm-mv">0.0A</span></div>
+        <div class="pm-m"><span class="pm-ml">狀態:</span><span id="pmState_${i}" class="pm-mv">--</span></div>
+        <div class="pm-m"><span class="pm-ml">負載:</span><span id="pmLoad_${i}" class="pm-mv">0%</span></div>
+      </div>
+      <div class="mini-scope-wrap">
+        <canvas id="pmMini_${i}" class="mini-scope" width="210" height="52"></canvas>
+      </div>
+    `;
+    grid.appendChild(card);
+  }
+}
+
+function togglePlug(pmId) {
+  if (!latestSnap) return;
+  const pm = latestSnap.pms.find(p => p.id === pmId);
+  if (!pm) return;
+  postAct({ action: pm.inserted ? 'remove_pm' : 'insert_pm', pm_id: pmId });
+}
+
+function setLamp(id, onClass, isOn) {
+  const el = document.getElementById(id);
+  el.className = 'sys-lamp' + (isOn ? ' ' + onClass : '');
+}
+
+function setPmLamp(id, lit, amber = false) {
+  const el = document.getElementById(id);
+  el.className = 'pm-lamp' + (lit ? (amber ? ' lit-amber' : ' lit') : '');
+}
+
+function renderSnapshot(s) {
+  buildPmCards();
+  if (!s) return;
+
+  const warnEl = document.getElementById('lamp_warn');
+  const faultEl = document.getElementById('lamp_fault');
+  const reasonEl = document.getElementById('warnFaultReason');
+  const warnReasons = s.warn_reasons || [];
+  const faultReasons = s.fault_reasons || [];
+
+  setLamp('lamp_warn',  'on-amber', s.lamps.warn);
+  setLamp('lamp_fault', 'on-red',   s.lamps.fault);
+  warnEl.textContent  = s.lamps.warn && warnReasons.length  ? `[WARN: ${warnReasons.join(' / ')}]`   : '[WARN]';
+  faultEl.textContent = s.lamps.fault && faultReasons.length ? `[FAULT: ${faultReasons.join(' / ')}]` : '[FAULT]';
+
+  if (s.lamps.fault) {
+    reasonEl.className = 'reason-pill has-fault';
+    reasonEl.textContent = `🚨 故障原因: ${faultReasons.join(' · ') || '系統保護跳脫'}${warnReasons.length ? ' | ⚠️ 告警: ' + warnReasons.join(' · ') : ''}`;
+  } else if (s.lamps.warn) {
+    reasonEl.className = 'reason-pill has-warn';
+    reasonEl.textContent = `⚠️ 告警原因: ${warnReasons.join(' · ')}`;
+  } else {
+    reasonEl.className = 'reason-pill';
+    reasonEl.textContent = '狀態正常 · 無告警/故障';
+  }
+
+  document.getElementById('kpiSysState').textContent = s.sys_run_state_name;
+  document.getElementById('kpiMaster').textContent = s.master_pm_id > 0 ? `PM #${s.master_pm_id}` : '無主控';
+  document.getElementById('kpiOnline').textContent = `${s.online_cnt}/6 台 Redundant (${s.inv_closed_cnt} 併網)`;
+  document.getElementById('kpiLoad').textContent = `${s.load_kw}kW / ${s.capacity_kva}kVA (${s.load_pct}%)`;
+  document.getElementById('kpiTime').textContent = (s.sim_time_ms / 1000).toFixed(1) + 's';
+
+  const stageMap = { 0: 'FLOAT 浮充', 1: 'BULK CHG', 2: 'EQUALIZE 均充', 3: 'FLOAT 浮充' };
+  document.getElementById('txtChargeStage').textContent = stageMap[s.charge_stage] || `STAGE ${s.charge_stage}`;
+  const isEpo = !!s.sts.epo;
+  const isOn  = !isEpo && (s.start_stop_set === 1);
+  const isOff = !isEpo && (s.start_stop_set === 0);
+  const isEq  = (s.charge_stage === 2);
+  const isFlt = !isEq;
+  const isEco = !!s.lamps.eco;
+  document.getElementById('btnPowerOn').classList.toggle('active-mode', isOn);
+  document.getElementById('btnPowerOff').classList.toggle('active-mode', isOff);
+  document.getElementById('btnEqualize').classList.toggle('active-mode', isEq);
+  document.getElementById('btnFloat').classList.toggle('active-mode', isFlt);
+  document.getElementById('btnEco').classList.toggle('active-mode', isEco);
+  document.getElementById('btnEpo').classList.toggle('active-mode', isEpo);
+  document.getElementById('txtEcoCnt').textContent = s.eco_confirm_cnt;
+  document.getElementById('txtEcoPct').textContent = s.eco_confirm_pct + '%';
+  document.getElementById('ecoProgress').style.width = s.eco_confirm_pct + '%';
+
+  // STS Topology SVG
+  const sts = s.sts;
+  document.getElementById('txtStsXfer').textContent = `切換: ${sts.transfer_count} 次 | 斷電: ${sts.last_blackout_ms.toFixed(2)} ms`;
+  document.getElementById('svgVbyp').textContent = `${sts.byp_v.toFixed(1)} V`;
+  document.getElementById('svgVinvBus').textContent = `${sts.inv_v.toFixed(1)}V (${s.inv_closed_cnt}/${s.online_cnt}閉合)`;
+  document.getElementById('svgVload').textContent = `${sts.v_load.toFixed(1)} V`;
+  document.getElementById('svgIload').textContent = `${sts.i_load.toFixed(1)} A`;
+  const batV = ((sts.bat_v_pos + sts.bat_v_neg) * 0.5).toFixed(0);
+  const canEl = document.getElementById('svgCanHealth');
+  if (canEl) {
+    canEl.textContent = `CAN 共bus: ${sts.can_joint_ok ? 'OK' : 'WARN'} | Tx:${sts.can_tx_count} Rx:${sts.can_rx_count}`;
+    canEl.style.color = sts.can_joint_ok ? '#38bdf8' : '#f59e0b';
+  }
+
+  const mainsOk = sts.inp_v >= 165.0 && sts.inp_v <= 260.0;
+  document.getElementById('svgMainsLampBox').setAttribute('fill', mainsOk ? '#07271f' : '#3b0d14');
+  document.getElementById('svgMainsLampBox').setAttribute('stroke', mainsOk ? '#10b981' : '#ef4444');
+  document.getElementById('svgMainsLampDot').setAttribute('fill', mainsOk ? '#10b981' : '#ef4444');
+  document.getElementById('svgMainsLampTxt').setAttribute('fill', mainsOk ? '#d1fae5' : '#fecaca');
+  document.getElementById('svgMainsLampTxt').textContent = `市電: ${sts.inp_v.toFixed(0)}V`;
+
+  const lineMains = document.getElementById('lineMainsToPm');
+  const txtMainsFlow = document.getElementById('txtMainsFlow');
+  const mainsFeeding = mainsOk && !isEpo && s.online_cnt > 0;
+  lineMains.setAttribute('stroke', mainsFeeding ? '#10b981' : '#334155');
+  lineMains.classList.toggle('flow-anim', mainsFeeding);
+  txtMainsFlow.setAttribute('fill', mainsFeeding ? '#34d399' : '#64748b');
+  txtMainsFlow.textContent = mainsFeeding ? '▼供電' : '✕斷電';
+
+  const batOk = parseFloat(batV) >= 180;
+  const isBatDischarging = !isEpo && ((s.sys_run_state === 5) || (!mainsOk && s.inv_closed_cnt > 0));
+  const isBatCharging = !isEpo && mainsOk && !isBatDischarging && s.online_cnt > 0;
+  document.getElementById('svgBatLampBox').setAttribute('fill', !batOk ? '#271722' : (isBatDischarging ? '#3b2106' : '#082f49'));
+  document.getElementById('svgBatLampBox').setAttribute('stroke', !batOk ? '#ef4444' : (isBatDischarging ? '#f59e0b' : '#22d3ee'));
+  document.getElementById('svgBatLampDot').setAttribute('fill', !batOk ? '#ef4444' : (isBatDischarging ? '#f59e0b' : '#22d3ee'));
+  document.getElementById('svgBatLampTxt').setAttribute('fill', !batOk ? '#fecaca' : (isBatDischarging ? '#fde68a' : '#cffafe'));
+  document.getElementById('svgBatLampTxt').textContent = `電池:±${batV}V (${sts.bat_soc_pct.toFixed(0)}%)`;
+
+  const lineBat = document.getElementById('lineBatFlow');
+  const txtBatFlow = document.getElementById('txtBatFlow');
+  if (isBatDischarging) {
+    lineBat.setAttribute('y1', '176');
+    lineBat.setAttribute('y2', '154');
+    lineBat.setAttribute('stroke', '#f59e0b');
+    lineBat.classList.add('flow-anim');
+    txtBatFlow.setAttribute('fill', '#fbbf24');
+    txtBatFlow.textContent = '▲放電';
+  } else if (isBatCharging) {
+    lineBat.setAttribute('y1', '154');
+    lineBat.setAttribute('y2', '176');
+    lineBat.setAttribute('stroke', '#22d3ee');
+    lineBat.classList.add('flow-anim');
+    txtBatFlow.setAttribute('fill', '#38bdf8');
+    txtBatFlow.textContent = isEq ? '▼均充' : '▼浮充';
+  } else {
+    lineBat.setAttribute('y1', '154');
+    lineBat.setAttribute('y2', '176');
+    lineBat.setAttribute('stroke', '#334155');
+    lineBat.classList.remove('flow-anim');
+    txtBatFlow.setAttribute('fill', '#64748b');
+    txtBatFlow.textContent = '待機';
+  }
+
+  const paintSw = (boxId, txtId, label, on, color) => {
+    const b = document.getElementById(boxId);
+    const t = document.getElementById(txtId);
+    b.setAttribute('fill', on ? (color === 'cyan' ? '#083344' : '#064e3b') : '#111a2e');
+    b.setAttribute('stroke', on ? (color === 'cyan' ? '#22d3ee' : '#10b981') : '#334155');
+    t.setAttribute('fill', on ? '#f8fafc' : '#64748b');
+    t.textContent = `${label}: ${on ? 'ON' : 'OFF'}`;
+  };
+  paintSw('boxBypScr', 'txtBypScr', 'BYP_SCR', sts.byp_scr, 'cyan');
+  paintSw('boxBypKm',  'txtBypKm',  'BYP_KM',  sts.byp_km,  'cyan');
+  paintSw('boxInvScr', 'txtInvScr', 'INV_SCR', sts.inv_scr, 'green');
+  paintSw('boxInvKm',  'txtInvKm',  'INV_KM',  sts.inv_km,  'green');
+
+  const bypActive = sts.byp_scr || sts.byp_km;
+  const invActive = sts.inv_scr || sts.inv_km;
+  const setFlowLine = (id, active, stroke) => {
+    const l = document.getElementById(id);
+    l.setAttribute('stroke', active ? stroke : '#334155');
+    l.classList.toggle('flow-anim', active);
+  };
+  setFlowLine('lineBypIn',  sts.byp_v > 50, '#22d3ee');
+  setFlowLine('lineBypOut', bypActive, '#22d3ee');
+  setFlowLine('lineInvIn',  sts.inv_v > 50, '#f59e0b');
+  setFlowLine('lineInvOut', invActive, '#10b981');
+  setFlowLine('lineLoadOut', sts.v_load > 30, invActive ? '#10b981' : (bypActive ? '#22d3ee' : '#ef4444'));
+
+  // Signals & sliders
+  const sig = s.signals;
+  document.getElementById('chkBypLock').checked = !!sig.byp_locked;
+  document.getElementById('rngVbyp').disabled = !!sig.byp_locked;
+  document.getElementById('rngFbyp').disabled = !!sig.byp_locked;
+
+  if (!draggingIds.has('rngDeltaTheta')) {
+    document.getElementById('rngDeltaTheta').value = sig.delta_theta_deg;
+    document.getElementById('valDeltaTheta').textContent = sig.delta_theta_deg.toFixed(0) + '°';
+  }
+  if (!draggingIds.has('rngVbyp')) {
+    document.getElementById('rngVbyp').value = sig.v_byp;
+    document.getElementById('valVbyp').textContent = sig.v_byp.toFixed(0) + ' V';
+  }
+  if (!draggingIds.has('rngFbyp')) {
+    document.getElementById('rngFbyp').value = sig.f_byp;
+    document.getElementById('valFbyp').textContent = sig.f_byp.toFixed(1) + ' Hz';
+  }
+  if (!draggingIds.has('rngVmains')) {
+    document.getElementById('rngVmains').value = sig.v_mains;
+    document.getElementById('valVmains').textContent = sig.v_mains.toFixed(0) + ' V';
+  }
+  if (!draggingIds.has('rngFmains')) {
+    document.getElementById('rngFmains').value = sig.f_mains;
+    document.getElementById('valFmains').textContent = sig.f_mains.toFixed(1) + ' Hz';
+  }
+  if (!draggingIds.has('rngLoadKw')) {
+    document.getElementById('rngLoadKw').value = sig.load_kw;
+    document.getElementById('valLoadKw').textContent = sig.load_kw.toFixed(1) + ' kW';
+  }
+
+  // Scope 1
+  const sc1 = s.scope1;
+  document.getElementById('txtScope1Pm').textContent = `疊加監視: PM #${s.selected_pm}`;
+  document.getElementById('legVmod').textContent = `Vmod,${s.selected_pm} (亮粉線)`;
+  document.getElementById('btnScope2Live').classList.toggle('active', sc1.mode === 'live');
+  document.getElementById('btnScope2Single').classList.toggle('active', sc1.mode === 'single');
+  const st2 = document.getElementById('txtScope2Status');
+  if (sc1.mode === 'live') {
+    st2.textContent = 'Live 0V 過零點穩定觸發';
+    st2.style.color = 'var(--cyan)';
+  } else if (sc1.triggered) {
+    st2.textContent = `🔒 已鎖存觸發 @ ${(sc1.captured_ms/1000).toFixed(2)}s (${sc1.trigger_reason})`;
+    st2.style.color = '#10b981';
+  } else {
+    st2.textContent = '🎯 等待觸發邊緣 (BYP_SCR/KM 或 INV_SCR/KM)...';
+    st2.style.color = '#f59e0b';
+  }
+  drawScope1(sc1, s);
+
+  // 6 PM Cards
+  for (const pm of s.pms) {
+    const i = pm.id;
+    const card = document.getElementById(`pmCard_${i}`);
+    card.classList.toggle('pulled', !pm.inserted);
+    card.classList.toggle('selected-scope', i === s.selected_pm);
+
+    const role = document.getElementById(`pmRole_${i}`);
+    if (!pm.inserted) {
+      role.textContent = 'PULLED 已拔出';
+      role.className = 'role-badge role-pulled';
+    } else if (pm.is_master) {
+      role.textContent = 'MASTER 主機';
+      role.className = 'role-badge role-master';
+    } else {
+      role.textContent = 'SLAVE 從機';
+      role.className = 'role-badge role-slave';
+    }
+
+    const pbtn = document.getElementById(`pmPlugBtn_${i}`);
+    pbtn.textContent = pm.inserted ? '拔出模塊' : '插入模塊';
+    pbtn.className = 'pm-btn ' + (pm.inserted ? 'plug-out' : 'plug-in');
+    document.getElementById(`pmScopeBtn_${i}`).classList.toggle('active', i === s.selected_pm);
+
+    setPmLamp(`pmLamp_${i}_mains`, pm.lamps.mains_ok);
+    setPmLamp(`pmLamp_${i}_pfc`,   pm.lamps.pfc_on);
+    setPmLamp(`pmLamp_${i}_bus`,   pm.lamps.bus_ready);
+    setPmLamp(`pmLamp_${i}_soft`,  pm.lamps.inv_soft, true);
+    setPmLamp(`pmLamp_${i}_pll`,   pm.lamps.pll_lock);
+    setPmLamp(`pmLamp_${i}_rly`,   pm.lamps.inv_rly);
+
+    document.getElementById(`pmVbus_${i}`).textContent  = pm.inserted ? `±${pm.vdc_pos.toFixed(0)}V` : '0V';
+    document.getElementById(`pmVinv_${i}`).textContent  = pm.inserted ? `${pm.v_inv_rms.toFixed(1)}V` : '0V';
+    document.getElementById(`pmDth_${i}`).textContent   = pm.inserted ? `${pm.delta_theta_deg.toFixed(1)}°` : '--';
+    document.getElementById(`pmIout_${i}`).textContent  = pm.inserted ? `${pm.i_out_rms.toFixed(1)}A` : '0A';
+    document.getElementById(`pmState_${i}`).textContent = pm.run_state_name;
+    document.getElementById(`pmLoad_${i}`).textContent  = pm.inserted ? `${pm.load_pct.toFixed(0)}%` : '0%';
+
+    drawMiniScope(document.getElementById(`pmMini_${i}`), pm.mini_scope, pm.inserted);
+  }
+
+  // CAN Log strip
+  const canStrip = document.getElementById('canLogStrip');
+  canStrip.innerHTML = s.can_log.slice(0, 6).map(item =>
+    `<span class="can-item">[${(item.ms/1000).toFixed(2)}s] <b>${item.dir}</b> ${item.src} cmd=<b>${item.cmd}</b> (${item.data})</span>`
+  ).join('');
+}
+
+/* ================= 繪製整合示波器 1 ================= */
+function drawScope1(sc, snap) {
+  const cv = document.getElementById('canvasScope1');
+  const ctx = cv.getContext('2d');
+  const W = cv.width, H = cv.height;
+  const padL = 68, padR = 50, padT = 8, padB = 18;
+  const pw = W - padL - padR;
+  const anaH = 192;
+  const gap = 10;
+  const logTop = padT + anaH + gap;
+  const logH = H - logTop - padB;
+
+  ctx.clearRect(0, 0, W, H);
+  ctx.fillStyle = '#050912';
+  ctx.fillRect(0, 0, W, H);
+
+  ctx.strokeStyle = '#142038';
+  ctx.lineWidth = 1;
+  for (let i = 0; i <= 4; i++) {
+    const y = padT + (anaH * i) / 4;
+    ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(padL + pw, y); ctx.stroke();
+  }
+  for (let i = 0; i <= 6; i++) {
+    const x = padL + (pw * i) / 6;
+    ctx.beginPath(); ctx.moveTo(x, padT); ctx.lineTo(x, padT + anaH); ctx.stroke();
+  }
+  const midY = padT + anaH / 2;
+  ctx.strokeStyle = '#283d66';
+  ctx.beginPath(); ctx.moveTo(padL, midY); ctx.lineTo(padL + pw, midY); ctx.stroke();
+
+  ctx.font = '10.5px Consolas, monospace';
+  ctx.fillStyle = '#67e8f9';
+  ctx.textAlign = 'right';
+  ctx.fillText('+400V', padL - 6, padT + 10);
+  ctx.fillText('0V',    padL - 6, midY + 4);
+  ctx.fillText('-400V', padL - 6, padT + anaH);
+
+  ctx.fillStyle = '#c084fc';
+  ctx.textAlign = 'left';
+  ctx.fillText('+250A', padL + pw + 5, padT + 10);
+  ctx.fillText('0A',    padL + pw + 5, midY + 4);
+  ctx.fillText('-250A', padL + pw + 5, padT + anaH);
+
+  ctx.fillStyle = '#64748b';
+  ctx.textAlign = 'center';
+  for (let i = 0; i <= 6; i++) {
+    ctx.fillText((i * 10) + 'ms', padL + (pw * i) / 6, H - 4);
+  }
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(padL, padT, pw, anaH);
+  ctx.clip();
+
+  const plotArr = (arr, maxScale, color, width, dash = [], dashOffset = 0) => {
+    if (!arr || arr.length < 2) return;
+    ctx.save();
+    ctx.strokeStyle = color;
+    ctx.lineWidth = width;
+    ctx.setLineDash(dash);
+    ctx.lineDashOffset = dashOffset;
+    ctx.beginPath();
+    const n = arr.length;
+    for (let i = 0; i < n; i++) {
+      const x = padL + (i / (n - 1)) * pw;
+      const y = midY - (arr[i] / maxScale) * (anaH / 2);
+      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+    ctx.restore();
+  };
+
+  plotArr(sc.v_byp,     400, 'rgba(34, 211, 238, 0.85)', 3.4);
+  plotArr(sc.v_load,    400, '#10b981', 1.9);
+  plotArr(sc.v_inv_bus, 400, '#f59e0b', 2.2, [8, 6], 0);
+  plotArr(sc.v_mod,     400, '#f472b6', 2.0, [4, 6], 5);
+  plotArr(sc.i_load,    250, '#c084fc', 1.7);
+
+  if (snap && snap.sts && snap.pms) {
+    const pm = snap.pms[(sc.selected_pm || 1) - 1];
+    let stageTxt = '';
+    let stageCol = '#94a3b8';
+    if (!pm || !pm.inserted) {
+      stageTxt = `PM #${sc.selected_pm}: 已拔出 (0V)`;
+      stageCol = '#64748b';
+    } else if (pm.run_state === 2) {
+      stageTxt = `PM #${pm.id}: WAITING 待命 (按【⚡系統開機】啟動逆變緩起)`;
+      stageCol = '#38bdf8';
+    } else if (pm.run_state === 3) {
+      stageTxt = `PM #${pm.id}: STARTING 直流母線預充建立中 (Vdc=±${pm.vdc_pos.toFixed(0)}V)`;
+      stageCol = '#f59e0b';
+    } else if (pm.run_state === 4 && !pm.lamps.inv_rly) {
+      stageTxt = `PM #${pm.id}: INV 軟啟動升壓鎖相中 (Vmod=${pm.v_inv_rms.toFixed(1)}V / Ref=${pm.v_inv_ref.toFixed(0)}V)`;
+      stageCol = '#f472b6';
+    } else if (pm.run_state === 4 && pm.lamps.inv_rly) {
+      stageTxt = `PM #${pm.id}: INV_RLY 閉合並機穩壓中 (Vmod=${pm.v_inv_rms.toFixed(1)}V, Iout=${pm.i_out_rms.toFixed(1)}A)`;
+      stageCol = '#10b981';
+    } else {
+      stageTxt = `PM #${pm.id}: ${pm.run_state_name} (Vmod=${pm.v_inv_rms.toFixed(1)}V)`;
+      stageCol = '#f59e0b';
+    }
+
+    ctx.fillStyle = 'rgba(7, 12, 24, 0.82)';
+    ctx.fillRect(padL + 6, padT + 3, pw - 12, 19);
+    ctx.font = '11px "Segoe UI", Consolas, monospace';
+    ctx.textAlign = 'left';
+    ctx.fillStyle = stageCol;
+    ctx.fillText(stageTxt, padL + 12, padT + 16);
+
+    ctx.textAlign = 'right';
+    ctx.fillStyle = '#cbd5e1';
+    ctx.fillText(
+      `Vbyp:${snap.sts.byp_v.toFixed(0)}V | Vinv:${snap.sts.inv_v.toFixed(0)}V | Vload:${snap.sts.v_load.toFixed(0)}V | Iload:${snap.sts.i_load.toFixed(1)}A`,
+      padL + pw - 10,
+      padT + 16
+    );
+  }
+  ctx.restore();
+
+  const channels = [
+    { name: 'BYP_SCR', data: sc.byp_scr, color: '#22d3ee' },
+    { name: 'BYP_KM',  data: sc.byp_km,  color: '#38bdf8' },
+    { name: 'INV_SCR', data: sc.inv_scr, color: '#f59e0b' },
+    { name: 'INV_KM',  data: sc.inv_km,  color: '#10b981' },
+  ];
+
+  const rowH = logH / channels.length;
+  for (let c = 0; c < channels.length; c++) {
+    const ch = channels[c];
+    const yTop = logTop + c * rowH;
+    const yLo = yTop + rowH - 3;
+    const yHi = yTop + 3;
+
+    ctx.strokeStyle = '#111c33';
+    ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(padL, yTop + rowH); ctx.lineTo(padL + pw, yTop + rowH); ctx.stroke();
+
+    ctx.fillStyle = '#94a3b8';
+    ctx.font = '10px Consolas, monospace';
+    ctx.textAlign = 'right';
+    ctx.fillText(ch.name, padL - 6, yTop + rowH * 0.72);
+
+    const arr = ch.data;
+    if (arr && arr.length > 1) {
+      ctx.strokeStyle = ch.color;
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      const n = arr.length;
+      for (let i = 0; i < n; i++) {
+        const x = padL + (i / (n - 1)) * pw;
+        const y = arr[i] ? yHi : yLo;
+        if (i === 0) {
+          ctx.moveTo(x, y);
+        } else {
+          const prevY = arr[i - 1] ? yHi : yLo;
+          if (prevY !== y) ctx.lineTo(x, prevY);
+          ctx.lineTo(x, y);
+        }
+      }
+      ctx.stroke();
+    }
+  }
+}
+
+/* ================= 繪製單模塊 Mini Scope ================= */
+function drawMiniScope(cv, mini, inserted) {
+  const ctx = cv.getContext('2d');
+  const W = cv.width, H = cv.height;
+  ctx.clearRect(0, 0, W, H);
+  ctx.fillStyle = '#050912';
+  ctx.fillRect(0, 0, W, H);
+  ctx.strokeStyle = '#16233b';
+  ctx.beginPath(); ctx.moveTo(0, H/2); ctx.lineTo(W, H/2); ctx.stroke();
+
+  const drawWave = (arr, color, w, dash = []) => {
+    if (!arr || arr.length < 2) return;
+    ctx.save();
+    ctx.strokeStyle = color;
+    ctx.lineWidth = w;
+    ctx.setLineDash(dash);
+    ctx.beginPath();
+    for (let i = 0; i < arr.length; i++) {
+      const x = (i / (arr.length - 1)) * W;
+      const y = H/2 - (arr[i] / 380) * (H * 0.44);
+      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+    ctx.restore();
+  };
+
+  drawWave(mini.ref, '#64748b', 1.4, [4, 3]);
+  if (inserted) drawWave(mini.mod, '#38bdf8', 1.7);
+}
+
+/* ================= 實時前端模擬迴圈 ================= */
+let lastTickMs = performance.now();
+function simLoop(now) {
+  const dt = Math.min(80, Math.max(0, now - lastTickMs));
+  if (dt >= 40) {
+    lastTickMs = now;
+    sim.stepMs(dt);
+    latestSnap = sim.getSnapshot();
+    renderSnapshot(latestSnap);
+  }
+  requestAnimationFrame(simLoop);
+}
+
+buildPmCards();
+latestSnap = sim.getSnapshot();
+renderSnapshot(latestSnap);
+requestAnimationFrame(simLoop);
+</script>
+</body>
+</html>

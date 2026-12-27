@@ -1,0 +1,2086 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>模組化 UPS 鎖相迴路 (SRF-PLL) 與 核心控制迴路 (RPControl) 互動教學工作台</title>
+<style>
+  :root {
+    --bg-dark: #070b13;
+    --panel-bg: #0e1726;
+    --panel-sub: #131f33;
+    --panel-border: #1e304f;
+    --accent-cyan: #00e5ff;
+    --accent-blue: #38bdf8;
+    --accent-green: #00e676;
+    --accent-amber: #ffab00;
+    --accent-red: #ff3d57;
+    --accent-purple: #c084fc;
+    --text-main: #f1f5f9;
+    --text-dim: #94a3b8;
+    --text-muted: #64748b;
+    --code-bg: #090d16;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--bg-dark);
+    color: var(--text-main);
+    font-family: 'Segoe UI', 'Microsoft JhengHei', -apple-system, sans-serif;
+    font-size: 13px;
+    padding: 10px 14px 40px 14px;
+    overflow-x: hidden;
+  }
+  /* Top Bar */
+  .top-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    background: linear-gradient(90deg, #0b1528 0%, #162640 100%);
+    border: 1px solid var(--panel-border);
+    border-left: 4px solid var(--accent-cyan);
+    border-radius: 8px;
+    padding: 10px 16px;
+    margin-bottom: 12px;
+    flex-wrap: wrap;
+    gap: 10px;
+    box-shadow: 0 4px 20px rgba(0,0,0,0.5);
+  }
+  .title-block h1 {
+    font-size: 17px;
+    font-weight: 700;
+    color: #fff;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .title-block .sub {
+    font-size: 11px;
+    color: var(--text-dim);
+    margin-top: 3px;
+  }
+  .badge {
+    padding: 2px 8px;
+    border-radius: 4px;
+    font-size: 11px;
+    font-weight: 600;
+  }
+  .badge-cyan { background: rgba(0,229,255,0.15); color: var(--accent-cyan); border: 1px solid rgba(0,229,255,0.4); }
+  .badge-green { background: rgba(0,230,118,0.15); color: var(--accent-green); border: 1px solid rgba(0,230,118,0.4); }
+  .badge-amber { background: rgba(255,171,0,0.15); color: var(--accent-amber); border: 1px solid rgba(255,171,0,0.4); }
+  .badge-purple { background: rgba(192,132,252,0.15); color: var(--accent-purple); border: 1px solid rgba(192,132,252,0.4); }
+
+  .nav-pills {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    flex-wrap: wrap;
+  }
+  .nav-btn {
+    background: #172438;
+    color: var(--text-main);
+    border: 1px solid var(--panel-border);
+    padding: 6px 12px;
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 12px;
+    text-decoration: none;
+    transition: all 0.2s;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+  }
+  .nav-btn:hover { background: #223554; border-color: var(--accent-cyan); color: #fff; }
+  .nav-btn.active {
+    background: linear-gradient(135deg, #0284c7 0%, #0369a1 100%);
+    border-color: var(--accent-cyan);
+    color: #fff;
+    font-weight: 600;
+    box-shadow: 0 0 10px rgba(0,229,255,0.3);
+  }
+
+  /* Main Tabs */
+  .tab-nav {
+    display: flex;
+    gap: 6px;
+    border-bottom: 2px solid var(--panel-border);
+    margin-bottom: 14px;
+    flex-wrap: wrap;
+  }
+  .tab-item {
+    padding: 10px 18px;
+    cursor: pointer;
+    font-weight: 600;
+    font-size: 13px;
+    color: var(--text-dim);
+    border-bottom: 3px solid transparent;
+    transition: all 0.2s;
+    background: transparent;
+    border-top: none; border-left: none; border-right: none;
+  }
+  .tab-item:hover { color: #fff; }
+  .tab-item.active {
+    color: var(--accent-cyan);
+    border-bottom-color: var(--accent-cyan);
+    background: rgba(0,229,255,0.05);
+  }
+
+  /* Grid Layouts */
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 14px; }
+  .grid-main-sub { display: grid; grid-template-columns: 370px 1fr; gap: 14px; }
+  @media (max-width: 1080px) {
+    .grid-2, .grid-3, .grid-main-sub { grid-template-columns: 1fr; }
+  }
+
+  /* Panels & Cards */
+  .panel {
+    background: var(--panel-bg);
+    border: 1px solid var(--panel-border);
+    border-radius: 8px;
+    padding: 14px;
+    position: relative;
+    box-shadow: 0 2px 10px rgba(0,0,0,0.3);
+  }
+  .panel-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 10px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid rgba(255,255,255,0.08);
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .panel-title {
+    font-size: 14px;
+    font-weight: 700;
+    color: #fff;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .panel-title span.dot {
+    width: 8px; height: 8px; border-radius: 50%;
+    background: var(--accent-cyan);
+    display: inline-block;
+  }
+
+  /* Metrics cluster */
+  .stat-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(135px, 1fr));
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+  .stat-card {
+    background: var(--panel-sub);
+    border: 1px solid var(--panel-border);
+    border-radius: 6px;
+    padding: 8px 10px;
+  }
+  .stat-card .lbl { font-size: 11px; color: var(--text-dim); }
+  .stat-card .val { font-size: 16px; font-weight: 700; color: #fff; margin-top: 2px; font-family: 'Consolas', monospace; }
+  .stat-card .unit { font-size: 11px; color: var(--text-muted); font-weight: normal; margin-left: 2px; }
+
+  /* Controls Form */
+  .ctrl-group {
+    background: var(--panel-sub);
+    border: 1px solid var(--panel-border);
+    border-radius: 6px;
+    padding: 10px 12px;
+    margin-bottom: 10px;
+  }
+  .ctrl-title {
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--accent-cyan);
+    margin-bottom: 8px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .ctrl-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 8px;
+    gap: 8px;
+  }
+  .ctrl-row:last-child { margin-bottom: 0; }
+  .ctrl-row label { font-size: 12px; color: var(--text-dim); }
+  .ctrl-row input[type="range"] {
+    flex: 1;
+    accent-color: var(--accent-cyan);
+    cursor: pointer;
+  }
+  .ctrl-row span.val-badge {
+    min-width: 68px;
+    text-align: right;
+    font-family: 'Consolas', monospace;
+    font-size: 12px;
+    color: var(--text-main);
+    background: #090e18;
+    padding: 2px 6px;
+    border-radius: 4px;
+    border: 1px solid var(--panel-border);
+  }
+  .btn-row {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+    margin-top: 8px;
+  }
+  .btn-action {
+    background: #1c2b42;
+    color: #fff;
+    border: 1px solid var(--panel-border);
+    border-radius: 4px;
+    padding: 5px 10px;
+    font-size: 11px;
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+  .btn-action:hover { background: #283e5e; border-color: var(--accent-cyan); }
+  .btn-action.active { background: var(--accent-cyan); color: #000; font-weight: 700; }
+  .btn-action.danger { border-color: rgba(255,61,87,0.4); }
+  .btn-action.danger:hover { background: #7f1d1d; border-color: var(--accent-red); }
+
+  /* Canvas styling */
+  canvas {
+    background: #060a12;
+    border: 1px solid var(--panel-border);
+    border-radius: 6px;
+    display: block;
+    width: 100%;
+  }
+
+  /* Code block */
+  .code-container {
+    background: var(--code-bg);
+    border: 1px solid var(--panel-border);
+    border-radius: 6px;
+    padding: 10px 12px;
+    font-family: 'Consolas', 'Courier New', monospace;
+    font-size: 11.5px;
+    line-height: 1.5;
+    color: #cbd5e1;
+    overflow-x: auto;
+    max-height: 380px;
+    position: relative;
+  }
+  .code-container pre { margin: 0; white-space: pre; }
+  .code-kw { color: #f472b6; font-weight: 600; }
+  .code-fn { color: #38bdf8; }
+  .code-num { color: #f59e0b; }
+  .code-cmt { color: #64748b; font-style: italic; }
+
+  /* Control Diagram */
+  .diagram-wrapper {
+    background: #090e18;
+    border: 1px solid var(--panel-border);
+    border-radius: 8px;
+    padding: 12px;
+    overflow-x: auto;
+    margin-bottom: 12px;
+  }
+  .block-node {
+    cursor: pointer;
+    transition: all 0.2s;
+  }
+  .block-node:hover rect {
+    stroke: var(--accent-cyan);
+    stroke-width: 2.5px;
+    filter: drop-shadow(0 0 6px rgba(0,229,255,0.6));
+  }
+  .block-node.active rect {
+    stroke: var(--accent-green) !important;
+    stroke-width: 3px !important;
+    filter: drop-shadow(0 0 8px rgba(0,230,118,0.8));
+  }
+
+  /* Educational Callouts */
+  .callout {
+    background: rgba(56, 189, 248, 0.08);
+    border-left: 4px solid var(--accent-blue);
+    border-radius: 4px;
+    padding: 10px 14px;
+    margin-bottom: 10px;
+    font-size: 12.5px;
+    line-height: 1.5;
+  }
+  .callout strong { color: #fff; }
+  .callout-amber {
+    background: rgba(255, 171, 0, 0.08);
+    border-left-color: var(--accent-amber);
+  }
+  .callout-green {
+    background: rgba(0, 230, 118, 0.08);
+    border-left-color: var(--accent-green);
+  }
+
+  /* Tab View visibility */
+  .tab-view { display: none; }
+  .tab-view.active { display: block; }
+</style>
+</head>
+<body>
+
+<!-- 頂部導覽列 -->
+<div class="top-header">
+  <div class="title-block">
+    <h1>
+      <span>⚡ 模組化 UPS 鎖相迴路 (SRF-PLL) 與 逆變控制迴路 (RPControl) 互動教學工作台</span>
+      <span class="badge badge-cyan">TI TMS320F28335 DSP 實體韌體 1:1 數位映射</span>
+    </h1>
+    <div class="sub">
+      專為電力電子研發工程師設計：雙重鎖相 (SRF-dq & Slew-Rate) ・ 電壓瞬時外環 P + 電流內環 PID Anti-Windup ・ 重複控制 (Repetitive Control) 諧波消除實戰驗證
+    </div>
+  </div>
+  <div class="nav-pills">
+    <a class="nav-btn" href="./module-ups-online.html">🚀 Module UPS Online</a>
+    <a class="nav-btn active" href="./ups_control_edu.html">📐 PLL 與控制教學台</a>
+    <button class="nav-btn" id="btnSimPause" onclick="togglePause()">⏸️ 暫停運算</button>
+    <button class="nav-btn danger" onclick="resetDefaults()">🔄 重設預設參數</button>
+  </div>
+</div>
+
+<!-- 分頁切換鈕 -->
+<div class="tab-nav">
+  <button class="tab-item active" onclick="switchTab('tab-pll', this)">① 鎖相迴路 (SRF-PLL & dq 轉換)</button>
+  <button class="tab-item" onclick="switchTab('tab-control', this)">② 核心控制迴路 (電壓外環/電流內環/前饋)</button>
+  <button class="tab-item" onclick="switchTab('tab-rpcontrol', this)">③ 重複控制 (RPControl) 消除諧波實驗室</button>
+  <button class="tab-item" onclick="switchTab('tab-code', this)">④ 韌體原始碼與演算法深度對照手冊</button>
+</div>
+
+<!-- ========================================================================================= -->
+<!-- 分頁 1: 鎖相迴路 (SRF-PLL)                                                                  -->
+<!-- ========================================================================================= -->
+<div id="tab-pll" class="tab-view active">
+  <div class="callout">
+    <strong>💡 核心概念解答：</strong>
+    本程式<strong>絕非</strong>採用改變 Timer 中斷頻率調頻方式！而是採用<strong>同步旋轉座標系鎖相（SRF-PLL, Synchronous Reference Frame PLL）</strong>。
+    取樣週期固定為 100μs (10kHz PWM 中斷)，透過三相 Clarke 轉換至靜止 $\alpha-\beta$ 軸，再乘上估測角度 $\theta_{grid}$ 進行 Park 轉換得到 $Q$ 軸正交分量（即相角誤差）。
+    接著經由 PI 控制器輸出頻率偏移量 $\Delta f$，最後數值積分計算累加相角 $\theta_{grid} += T_s \cdot f_{grid}$。
+  </div>
+
+  <div class="grid-main-sub">
+    <!-- 左側即時控制面板 -->
+    <div class="panel">
+      <div class="panel-header">
+        <div class="panel-title"><span class="dot"></span> 電網擾動注入與慢動作控制</div>
+      </div>
+
+      <div class="stat-grid">
+        <div class="stat-card">
+          <div class="lbl">市電目標頻率</div>
+          <div class="val" id="dispGridFreq">50.00 <span class="unit">Hz</span></div>
+        </div>
+        <div class="stat-card">
+          <div class="lbl">PLL 估測頻率</div>
+          <div class="val" id="dispEstFreq" style="color:var(--accent-cyan)">50.00 <span class="unit">Hz</span></div>
+        </div>
+        <div class="stat-card">
+          <div class="lbl">Q 軸相角誤差</div>
+          <div class="val" id="dispPhaseErr">0.000 <span class="unit">p.u.</span></div>
+        </div>
+        <div class="stat-card">
+          <div class="lbl">鎖相環狀態</div>
+          <div class="val" id="dispPllState" style="color:var(--accent-green);font-size:13px;">LOCKED (已鎖定)</div>
+        </div>
+      </div>
+
+      <!-- 視覺化慢動作與示波器觸發控制 -->
+      <div class="ctrl-group" style="border-color:rgba(0,229,255,0.4);">
+        <div class="ctrl-title">
+          <span>🎥 人眼慢動作倍率 & 示波器過零觸發</span>
+          <span class="badge badge-green" id="badgeTrigMode">TRIG: Ua ↑ 0V</span>
+        </div>
+        <div class="ctrl-row">
+          <label>相量旋轉與收斂速度</label>
+          <input type="range" id="rngVisSpeed" min="0.05" max="1.0" step="0.05" value="0.20" oninput="updateVisSpeed(this.value)">
+          <span class="val-badge" id="valVisSpeed">0.20x 慢放</span>
+        </div>
+        <div class="btn-row">
+          <button class="btn-action" onclick="setVisSpeedPreset(0.10)">0.10x 極慢分解</button>
+          <button class="btn-action active" id="btnSpd02" onclick="setVisSpeedPreset(0.20)">0.20x 教學推薦</button>
+          <button class="btn-action" onclick="setVisSpeedPreset(0.50)">0.50x 中速</button>
+          <button class="btn-action" id="btnTrigToggle" onclick="toggleScopeTrigger()" style="border-color:var(--accent-green);color:var(--accent-green);">🎯 Trigger 0點鎖定: ON</button>
+        </div>
+      </div>
+
+      <!-- 頻率與相位跳變 -->
+      <div class="ctrl-group">
+        <div class="ctrl-title">
+          <span>⚡ 市電頻率與相位擾動實驗</span>
+        </div>
+        <div class="ctrl-row">
+          <label>電網頻率 (Hz)</label>
+          <input type="range" id="rngGridFreq" min="45.0" max="65.0" step="0.1" value="50.0" oninput="updateGridFreq(this.value)">
+          <span class="val-badge" id="valGridFreq">50.0 Hz</span>
+        </div>
+        <div class="btn-row">
+          <button class="btn-action" onclick="stepGridFreq(50.0)">50.0 Hz</button>
+          <button class="btn-action" onclick="stepGridFreq(52.0)">突跳 +2 Hz (52Hz)</button>
+          <button class="btn-action" onclick="stepGridFreq(48.0)">突降 -2 Hz (48Hz)</button>
+          <button class="btn-action" onclick="stepGridFreq(60.0)">60.0 Hz</button>
+        </div>
+        <div class="btn-row" style="margin-top:6px;">
+          <button class="btn-action danger" onclick="injectPhaseJump(45)">⚡ 相位突跳 +45°</button>
+          <button class="btn-action danger" onclick="injectPhaseJump(-60)">⚡ 相位突跳 -60°</button>
+          <button class="btn-action danger" onclick="injectPhaseJump(120)">⚡ 突跳 +120°</button>
+        </div>
+      </div>
+
+      <!-- PLL 環路參數 (Kp, Ki) -->
+      <div class="ctrl-group">
+        <div class="ctrl-title">
+          <span>⚙️ SRF-PI 環路濾波器參數</span>
+          <span style="font-size:11px;color:var(--text-muted);">User_PLL.h</span>
+        </div>
+        <div class="ctrl-row">
+          <label>比例增益 Kp</label>
+          <input type="range" id="rngPllKp" min="1.0" max="30.0" step="0.5" value="9.55" oninput="updatePllKp(this.value)">
+          <span class="val-badge" id="valPllKp">9.55</span>
+        </div>
+        <div class="ctrl-row">
+          <label>積分增益 Ki</label>
+          <input type="range" id="rngPllKi" min="0.05" max="2.0" step="0.02" value="0.47" oninput="updatePllKi(this.value)">
+          <span class="val-badge" id="valPllKi">0.47</span>
+        </div>
+      </div>
+
+      <!-- 二級鎖相環 Slew Rate 與平滑控制 -->
+      <div class="ctrl-group">
+        <div class="ctrl-title">
+          <span>🛡️ 逆變器二級鎖相環保護</span>
+          <span style="font-size:11px;color:var(--text-muted);">User_Adc.c #L454</span>
+        </div>
+        <div class="ctrl-row">
+          <label>頻率爬坡 Slew Rate 限制 (1Hz/s)</label>
+          <input type="checkbox" id="chkSlewRate" checked onchange="toggleSlewRate(this.checked)">
+        </div>
+        <div class="ctrl-row">
+          <label>階梯式相角微調 (±0.04/0.02/0.01)</label>
+          <input type="checkbox" id="chkStepAdjust" checked onchange="toggleStepAdjust(this.checked)">
+        </div>
+        <div class="ctrl-row">
+          <label>電網 5/7 次諧波污染注入 (THD 10%)</label>
+          <input type="checkbox" id="chkHarmonics" onchange="toggleGridHarmonics(this.checked)">
+        </div>
+      </div>
+    </div>
+
+    <!-- 右側圖表區：旋轉座標相量圖 + 動態示波器 -->
+    <div style="display:flex;flex-direction:column;gap:12px;">
+      <!-- 旋轉相量與座標動態可視化 -->
+      <div class="grid-2">
+        <div class="panel">
+          <div class="panel-header">
+            <div class="panel-title"><span class="dot"></span> dq 旋轉向量動態幾何圖 (慢動作分解)</div>
+            <span class="badge badge-green" id="badgePllSync">同步鎖定中 (LOCKED)</span>
+          </div>
+          <canvas id="canvasPhasor" height="230" style="height:230px;"></canvas>
+          <div style="font-size:11px;color:var(--text-dim);margin-top:6px;display:flex;justify-content:space-around;flex-wrap:wrap;gap:4px;">
+            <span style="color:#f43f5e">■ 電網向量 V_grid</span>
+            <span style="color:#00e5ff">■ 估測 d 軸 (鎖定軸)</span>
+            <span style="color:#c084fc">■ 估測 q 軸 (正交軸)</span>
+            <span style="color:#fbbf24">■ Vq 誤差投影</span>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-header">
+            <div class="panel-title"><span class="dot"></span> Clarke 轉換靜止向量 (Vα, Vβ)</div>
+            <span style="font-size:11px;color:var(--text-dim);">α-β 平面軌跡與瞬時點</span>
+          </div>
+          <canvas id="canvasAlphaBeta" height="230" style="height:230px;"></canvas>
+          <div style="font-size:11px;color:var(--text-dim);margin-top:6px;display:flex;justify-content:space-around;">
+            <span style="color:#38bdf8">● (Vα, Vβ) 旋轉向量</span>
+            <span style="color:var(--text-muted)">── 靜止 α-β 座標軸</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- 示波器：波形與鎖相追蹤曲線 (0點 Trigger 穩定顯示) -->
+      <div class="panel">
+        <div class="panel-header">
+          <div class="panel-title"><span class="dot"></span> 示波器 (過零觸發鎖定)：三相電網電壓 (Ua, Ub, Uc) 與 PLL 逆變電壓 (對應相位顏色 虛線)</div>
+          <span class="badge badge-cyan" id="dispSampleTime">Trigger: CH1 Ua ↑ 0.0V | 顯示 2 週期 (40ms)</span>
+        </div>
+        <canvas id="canvasPllScope" height="175" style="height:175px;"></canvas>
+        <div style="font-size:11px;color:var(--text-dim);margin-top:6px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:4px;">
+          <div>
+            <span style="color:#fbbf24">── Ua 電網實線 / - - PLL逆變A相虛線</span> &nbsp;&nbsp;
+            <span style="color:#34d399">── Ub 電網實線 / - - PLL逆變B相虛線</span> &nbsp;&nbsp;
+            <span style="color:#f87171">── Uc 電網實線 / - - PLL逆變C相虛線</span>
+          </div>
+          <div>💡 點擊左側「相位突跳」或「突跳 +2Hz」，可直觀看到同色虛線（PLL逆變電壓）與實線（電網）錯開後平滑追上重合！</div>
+        </div>
+      </div>
+
+      <!-- 示波器：頻率追蹤與 Q 軸誤差動態 -->
+      <div class="panel">
+        <div class="panel-header">
+          <div class="panel-title"><span class="dot"></span> 暫態紀錄儀：頻率追蹤歷程 (市電目標 vs PLL 估測 vs 逆變 Slew-Rate) & Q 軸誤差收斂</div>
+          <span style="font-size:11px;color:var(--text-dim);">時間軸：連續趨勢紀錄</span>
+        </div>
+        <canvas id="canvasFreqScope" height="145" style="height:145px;"></canvas>
+        <div style="font-size:11px;color:var(--text-dim);margin-top:6px;display:flex;justify-content:space-between;flex-wrap:wrap;">
+          <div>
+            <span style="color:#fbbf24">── 市電頻率 f_grid</span> &nbsp;&nbsp;
+            <span style="color:#00e5ff">── 一級 PLL 估測頻率 f_pll</span> &nbsp;&nbsp;
+            <span style="color:#00e676">- - 二級逆變頻率 f_inv (1Hz/s 保護)</span> &nbsp;&nbsp;
+            <span style="color:#f43f5e">── Q 軸相角誤差 Vq</span>
+          </div>
+          <div>💡 點擊左側「突跳 +2 Hz」可觀察一級快速鎖頻與二級 1Hz/s 斜率保護！</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ========================================================================================= -->
+<!-- 分頁 2: 核心控制迴路 (架構、補償器、前饋)                                                  -->
+<!-- ========================================================================================= -->
+<div id="tab-control" class="tab-view">
+  <div class="callout callout-green">
+    <strong>💡 逆變核心控制架構解密：</strong>
+    本機採用<strong>多迴路複合控制（Multi-Loop Cascaded + Feedforward Control）</strong>：
+    外環為<strong>電壓瞬時值比例 (P) 控制</strong>以確保極高動態頻寬；
+    內環為<strong>電感電流瞬時值 PID 控制（具備 Anti-Windup 抗積分飽和補償）</strong>；
+    同時結合<strong>負載電流前饋</strong>、<strong>逆變電壓前饋</strong>、<strong>均流誤差補償</strong>，並透過<strong>直流母線電壓即時歸一化除法</strong>徹底解耦直流漣波！
+    <br>👉 <strong>點擊下方控制流程圖中的任一方塊，即可即時檢視其在 C 語言韌體中的對應原始碼與演算法原理！</strong>
+  </div>
+
+  <!-- 互動動態信號流方塊圖 (SVG) -->
+  <div class="diagram-wrapper">
+    <svg id="ctrlSvg" viewBox="0 0 1080 320" width="100%" height="320" style="display:block;min-width:900px;">
+      <defs>
+        <marker id="arrow" viewBox="0 0 10 10" refX="6" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M 0 1 L 8 5 L 0 9 z" fill="#38bdf8" />
+        </marker>
+        <marker id="arrow-amber" viewBox="0 0 10 10" refX="6" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M 0 1 L 8 5 L 0 9 z" fill="#ffab00" />
+        </marker>
+        <marker id="arrow-green" viewBox="0 0 10 10" refX="6" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M 0 1 L 8 5 L 0 9 z" fill="#00e676" />
+        </marker>
+      </defs>
+
+      <!-- 1. 基準正弦產生 -->
+      <g class="block-node active" id="node-sine" onclick="selectCtrlBlock('sine')">
+        <rect x="20" y="70" width="120" height="60" rx="6" fill="#132238" stroke="#38bdf8" stroke-width="2"/>
+        <text x="80" y="95" fill="#fff" font-size="12" font-weight="bold" text-anchor="middle">基準正弦產生</text>
+        <text x="80" y="115" fill="#38bdf8" font-size="10" text-anchor="middle">_IQsinPU(θ)</text>
+      </g>
+
+      <line x1="140" y1="100" x2="185" y2="100" stroke="#38bdf8" stroke-width="2" marker-end="url(#arrow)"/>
+
+      <!-- 加法節點 1: 電壓誤差 -->
+      <circle cx="200" cy="100" r="14" fill="#0d1b2a" stroke="#38bdf8" stroke-width="2"/>
+      <text x="200" y="104" fill="#fff" font-size="14" font-weight="bold" text-anchor="middle">∑</text>
+      <text x="180" y="90" fill="#00e676" font-size="12">+</text>
+      <text x="200" y="130" fill="#ff3d57" font-size="12">-</text>
+
+      <line x1="214" y1="100" x2="255" y2="100" stroke="#38bdf8" stroke-width="2" marker-end="url(#arrow)"/>
+
+      <!-- 2. 重複控制 (RPControl) 旁路疊加 -->
+      <g class="block-node" id="node-rp" onclick="selectCtrlBlock('rp')">
+        <rect x="150" y="180" width="130" height="65" rx="6" fill="#1a1c35" stroke="#c084fc" stroke-width="1.8"/>
+        <text x="215" y="205" fill="#fff" font-size="12" font-weight="bold" text-anchor="middle">重複控制 (RC)</text>
+        <text x="215" y="225" fill="#c084fc" font-size="10" text-anchor="middle">z⁻ᴺ⁺⁸ 內模諧波補償</text>
+      </g>
+      <path d="M 160 100 L 160 180" stroke="#c084fc" stroke-width="1.5" marker-end="url(#arrow)"/>
+      <path d="M 280 212 L 315 212 L 315 130" stroke="#c084fc" stroke-width="1.5" marker-end="url(#arrow)"/>
+
+      <!-- 3. 電壓瞬時值環 (P) -->
+      <g class="block-node" id="node-volt" onclick="selectCtrlBlock('volt')">
+        <rect x="260" y="70" width="115" height="60" rx="6" fill="#132238" stroke="#38bdf8" stroke-width="1.8"/>
+        <text x="317" y="95" fill="#fff" font-size="12" font-weight="bold" text-anchor="middle">電壓瞬時值外環</text>
+        <text x="317" y="115" fill="#38bdf8" font-size="10" text-anchor="middle">比例 P 補償器</text>
+      </g>
+
+      <line x1="375" y1="100" x2="425" y2="100" stroke="#38bdf8" stroke-width="2" marker-end="url(#arrow)"/>
+
+      <!-- 加法節點 2: 電流基準 -->
+      <circle cx="440" cy="100" r="14" fill="#0d1b2a" stroke="#38bdf8" stroke-width="2"/>
+      <text x="440" y="104" fill="#fff" font-size="14" font-weight="bold" text-anchor="middle">∑</text>
+      <text x="420" y="90" fill="#00e676" font-size="12">+</text>
+      <text x="440" y="65" fill="#ffab00" font-size="11">前饋(+)</text>
+
+      <!-- 4. 負載電流前饋 -->
+      <g class="block-node" id="node-iload" onclick="selectCtrlBlock('iload')">
+        <rect x="390" y="10" width="105" height="42" rx="5" fill="#241d13" stroke="#ffab00" stroke-width="1.5"/>
+        <text x="442" y="28" fill="#fff" font-size="11" font-weight="bold" text-anchor="middle">負載電流前饋</text>
+        <text x="442" y="42" fill="#ffab00" font-size="9" text-anchor="middle">K_I_Load × I_Load</text>
+      </g>
+      <line x1="440" y1="52" x2="440" y2="84" stroke="#ffab00" stroke-width="1.5" marker-end="url(#arrow-amber)"/>
+
+      <line x1="454" y1="100" x2="505" y2="100" stroke="#38bdf8" stroke-width="2" marker-end="url(#arrow)"/>
+
+      <!-- 5. 電感電流瞬時值環 (PID) -->
+      <g class="block-node" id="node-curr" onclick="selectCtrlBlock('curr')">
+        <rect x="510" y="70" width="130" height="60" rx="6" fill="#132238" stroke="#38bdf8" stroke-width="1.8"/>
+        <text x="575" y="95" fill="#fff" font-size="12" font-weight="bold" text-anchor="middle">電感電流內環 (PID)</text>
+        <text x="575" y="115" fill="#38bdf8" font-size="10" text-anchor="middle">Anti-Windup 抗飽和</text>
+      </g>
+
+      <line x1="640" y1="100" x2="685" y2="100" stroke="#38bdf8" stroke-width="2" marker-end="url(#arrow)"/>
+
+      <!-- 加法節點 3: 逆變電壓前饋 -->
+      <circle cx="700" cy="100" r="14" fill="#0d1b2a" stroke="#38bdf8" stroke-width="2"/>
+      <text x="700" y="104" fill="#fff" font-size="14" font-weight="bold" text-anchor="middle">∑</text>
+
+      <!-- 6. 逆變電壓前饋 -->
+      <g class="block-node" id="node-uinv" onclick="selectCtrlBlock('uinv')">
+        <rect x="650" y="10" width="105" height="42" rx="5" fill="#241d13" stroke="#ffab00" stroke-width="1.5"/>
+        <text x="702" y="28" fill="#fff" font-size="11" font-weight="bold" text-anchor="middle">逆變電壓前饋</text>
+        <text x="702" y="42" fill="#ffab00" font-size="9" text-anchor="middle">K_U_Inv × U_Inv</text>
+      </g>
+      <line x1="700" y1="52" x2="700" y2="84" stroke="#ffab00" stroke-width="1.5" marker-end="url(#arrow-amber)"/>
+
+      <line x1="714" y1="100" x2="765" y2="100" stroke="#38bdf8" stroke-width="2" marker-end="url(#arrow)"/>
+
+      <!-- 7. 直流母線解耦除法 (Modulation) -->
+      <g class="block-node" id="node-bus" onclick="selectCtrlBlock('bus')">
+        <rect x="770" y="70" width="115" height="60" rx="6" fill="#132238" stroke="#38bdf8" stroke-width="1.8"/>
+        <text x="827" y="95" fill="#fff" font-size="12" font-weight="bold" text-anchor="middle">母線電壓前饋</text>
+        <text x="827" y="115" fill="#38bdf8" font-size="10" text-anchor="middle">M = 2.0 × U_out / U_dc</text>
+      </g>
+
+      <line x1="885" y1="100" x2="935" y2="100" stroke="#38bdf8" stroke-width="2" marker-end="url(#arrow)"/>
+
+      <!-- 8. SPWM 與硬體輸出 -->
+      <g class="block-node" id="node-pwm" onclick="selectCtrlBlock('pwm')">
+        <rect x="940" y="65" width="125" height="70" rx="6" fill="#082b26" stroke="#00e676" stroke-width="2"/>
+        <text x="1002" y="92" fill="#fff" font-size="12" font-weight="bold" text-anchor="middle">SPWM 暫存器</text>
+        <text x="1002" y="110" fill="#00e676" font-size="10" text-anchor="middle">CMPA + 死區補償</text>
+        <text x="1002" y="125" fill="#94a3b8" font-size="9" text-anchor="middle">EPwm1/2/3/4</text>
+      </g>
+
+      <!-- 反饋線路 -->
+      <path d="M 980 135 L 980 280 L 200 280 L 200 116" fill="none" stroke="#ff3d57" stroke-width="1.5" stroke-dasharray="4" marker-end="url(#arrow)"/>
+      <text x="560" y="275" fill="#ff3d57" font-size="11" text-anchor="middle">逆變輸出電壓瞬時值反饋 UInv_Instant (100μs 取樣)</text>
+
+      <path d="M 950 135 L 950 250 L 440 250 L 440 116" fill="none" stroke="#38bdf8" stroke-width="1.5" stroke-dasharray="4" marker-end="url(#arrow)"/>
+      <text x="680" y="245" fill="#38bdf8" font-size="11" text-anchor="middle">電感電流瞬時值反饋 IInv_Instant</text>
+    </svg>
+  </div>
+
+  <!-- 點擊方塊後展示的 C 語言原始碼與工程原理 -->
+  <div class="grid-2">
+    <div class="panel">
+      <div class="panel-header">
+        <div class="panel-title"><span class="dot"></span> <span id="ctrlBlockName">基準正弦產生 (Sine Generator)</span> 原始碼與推導</div>
+        <span class="badge badge-purple" id="ctrlSourceFile">User_Function.c #L35-L60</span>
+      </div>
+      <div class="code-container" id="ctrlCodeView">
+<pre><span class="code-cmt">//////////////////////////// 基准正弦产生 ////////////////////////////</span>
+PLLData.Degree_Control_A = PLLData.Degree_Third - PLLData.Delta_Compensate + _IQ(<span class="code-num">1.0</span>);			
+<span class="code-kw">if</span>(PLLData.Degree_Control_A > _IQ(<span class="code-num">1.0</span>)) {
+    PLLData.Degree_Control_A -= _IQ(<span class="code-num">1.0</span>);
+}
+<span class="code-cmt">// B 相滯後 120 度 (2/3 pi = 0.666667 pu)</span>
+PLLData.Degree_Control_B = PLLData.Degree_Control_A + _IQ(<span class="code-num">0.66666666666666</span>);
+<span class="code-kw">if</span>(PLLData.Degree_Control_B > _IQ(<span class="code-num">1.0</span>)) PLLData.Degree_Control_B -= _IQ(<span class="code-num">1.0</span>);
+
+<span class="code-cmt">// C 相滯後 240 度 (1/3 pi = 0.333333 pu)</span>
+PLLData.Degree_Control_C = PLLData.Degree_Control_A + _IQ(<span class="code-num">0.33333333333333</span>);
+<span class="code-kw">if</span>(PLLData.Degree_Control_C > _IQ(<span class="code-num">1.0</span>)) PLLData.Degree_Control_C -= _IQ(<span class="code-num">1.0</span>);
+
+ControlData.Sin_A = _IQsinPU(PLLData.Degree_Control_A);
+ControlData.Sin_B = _IQsinPU(PLLData.Degree_Control_B);	
+ControlData.Sin_C = _IQsinPU(PLLData.Degree_Control_C);		
+
+Pid_UA_Instant.pid_ref = _IQmpy(ControlData.Ref_RmsControl_A, ControlData.Sin_A);
+Pid_UB_Instant.pid_ref = _IQmpy(ControlData.Ref_RmsControl_B, ControlData.Sin_B);
+Pid_UC_Instant.pid_ref = _IQmpy(ControlData.Ref_RmsControl_C, ControlData.Sin_C);</pre>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-header">
+        <div class="panel-title"><span class="dot"></span> 控制器工程實作原理解析</div>
+      </div>
+      <div id="ctrlBlockExplanation" style="line-height: 1.6; font-size: 13px; color: var(--text-dim);">
+        <p><strong style="color:#fff;">功能職責：</strong><br>
+        負責依據三級鎖相角度（在獨立運行時為市電鎖相角度，在並機時為 CAN 總線同步校正角度），在每個 PWM 週期（100μs）精準計算出 A、B、C 三相瞬時正弦波參考值。</p>
+        <p style="margin-top:10px;"><strong style="color:#fff;">關鍵數值特點：</strong><br>
+        1. 採用 TI IQmath 的 <code>_IQsinPU()</code> 函數（Per Unit，輸入 0.0~1.0 對應 0~360°），極大減少三角函數運算週期。<br>
+        2. 引入 <code>Delta_Compensate</code>（長短針在位與數位計算延遲相角補償），補償運算延遲帶來的相角滯後。</p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ========================================================================================= -->
+<!-- 分頁 3: 重複控制 (RPControl) 實戰實驗室                                                    -->
+<!-- ========================================================================================= -->
+<div id="tab-rpcontrol" class="tab-view">
+  <div class="callout callout-amber">
+    <strong>💡 重複控制 (Repetitive Control, RC) 實戰驗證：</strong>
+    UPS 逆變器最嚴苛的考驗就是<strong>「整流性非線性負載（如伺服器、開關電源、波峰因數 CF=3.0）」</strong>。
+    因為二極體整流橋只在電壓峰值導通抽載，導致 LC 濾波器輸出電壓頂部嚴重削頂（波形畸變，THD > 8%）。
+    本程式 <code>User_Function.c #L67-L123</code> 實作了經典的<strong>循環緩衝區重複控制</strong>：
+    在每個基波週期（200 個取樣點）記錄誤差，並以<strong>超前 8 拍 (Lead Compensation $z^{+8}$)</strong> 提前注入反向補償信號，迅速將削頂拉平，THD 大幅降至 1.5% 以下！
+  </div>
+
+  <div class="grid-main-sub">
+    <!-- 左側實驗控制盤 -->
+    <div class="panel">
+      <div class="panel-header">
+        <div class="panel-title"><span class="dot"></span> 負載與重複控制開關</div>
+      </div>
+
+      <!-- 開關與性能指標 -->
+      <div class="stat-grid">
+        <div class="stat-card">
+          <div class="lbl">輸出電壓 THD</div>
+          <div class="val" id="dispThdVal" style="color:var(--accent-red)">8.65 <span class="unit">%</span></div>
+        </div>
+        <div class="stat-card">
+          <div class="lbl">基波電壓峰值</div>
+          <div class="val" id="dispVPeak">311.1 <span class="unit">V</span></div>
+        </div>
+        <div class="stat-card">
+          <div class="lbl">RC 補償收斂度</div>
+          <div class="val" id="dispRcState" style="color:var(--text-muted);font-size:12px;">OFF (已停用)</div>
+        </div>
+        <div class="stat-card">
+          <div class="lbl">緩衝區記憶點</div>
+          <div class="val" id="dispRcPoints">200 <span class="unit">pts/cyc</span></div>
+        </div>
+      </div>
+
+      <!-- 控制開關 -->
+      <div class="ctrl-group">
+        <div class="ctrl-title">
+          <span>🔄 重複控制器開關 (RPControl)</span>
+        </div>
+        <div style="display:flex;gap:10px;margin-bottom:8px;">
+          <button class="btn-action active" id="btnRcOff" style="flex:1;" onclick="setRcEnable(false)">🔴 關閉 RPControl (純雙環)</button>
+          <button class="btn-action" id="btnRcOn" style="flex:1;" onclick="setRcEnable(true)">🟢 啟動 RPControl (抗諧波)</button>
+        </div>
+        <div class="ctrl-row">
+          <label>重複控制增益 K_Control_1 (Q(z)忘卻因子)</label>
+          <input type="range" id="rngRcK1" min="0.80" max="0.99" step="0.01" value="0.95" oninput="updateRcK1(this.value)">
+          <span class="val-badge" id="valRcK1">0.95</span>
+        </div>
+        <div class="ctrl-row">
+          <label>超前補償拍數 (Lead Step)</label>
+          <input type="range" id="rngRcLead" min="0" max="16" step="1" value="8" oninput="updateRcLead(this.value)">
+          <span class="val-badge" id="valRcLead">8 拍</span>
+        </div>
+      </div>
+
+      <!-- 負載類型選擇 -->
+      <div class="ctrl-group">
+        <div class="ctrl-title">
+          <span>⚡ 負載箱工作模式 (Load Box)</span>
+        </div>
+        <div class="btn-row">
+          <button class="btn-action" id="btnLoadLinear" onclick="setLoadType('linear')">線性負載 (阻感性 R-L)</button>
+          <button class="btn-action active" id="btnLoadNonlinear" onclick="setLoadType('nonlinear')">非線性負載 (整流橋 CF=3.0)</button>
+        </div>
+        <div class="ctrl-row" style="margin-top:10px;">
+          <label>負載功率大小</label>
+          <input type="range" id="rngLoadPower" min="1.0" max="20.0" step="1.0" value="15.0" oninput="updateLoadPower(this.value)">
+          <span class="val-badge" id="valLoadPower">15 kW</span>
+        </div>
+      </div>
+
+      <!-- 緩衝區記憶熱力條 -->
+      <div class="ctrl-group">
+        <div class="ctrl-title">
+          <span>🧠 200 點循環緩衝區能量分佈與掃描指針</span>
+          <span id="dispSinPoint" style="font-size:11px;color:var(--accent-cyan)">Sin_Point: 0</span>
+        </div>
+        <canvas id="canvasRcBuffer" height="42" style="height:42px;"></canvas>
+        <div style="font-size:10.5px;color:var(--text-muted);margin-top:4px;display:flex;justify-content:space-between;">
+          <span style="color:#00e5ff">■ 當前讀取點 Sin_Point</span>
+          <span style="color:#f59e0b">■ 超前寫入點 Sin_Point_Delay</span>
+          <span style="color:#c084fc">■ 記憶諧波補償量</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- 右側圖表區：波形對比與 FFT 頻譜分析 -->
+    <div style="display:flex;flex-direction:column;gap:12px;">
+      <!-- 示波器：電壓削頂 vs 補償波形 (0點 Trigger 穩定鎖定) -->
+      <div class="panel">
+        <div class="panel-header">
+          <div class="panel-title"><span class="dot"></span> 示波器 (0點過零觸發鎖定)：逆變輸出電壓 (U_Inv) vs 負載電流 (I_Load) vs RC 補償波</div>
+          <span class="badge badge-cyan" id="scopeStatusBadge">非線性整流削頂中 (THD 偏高)</span>
+        </div>
+        <canvas id="canvasWaveScope" height="220" style="height:220px;"></canvas>
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-top:6px;font-size:11px;color:var(--text-dim);flex-wrap:wrap;">
+          <div>
+            <span style="color:rgba(255,255,255,0.35)">- - 理想正弦參考波 U_Ref</span> &nbsp;&nbsp;
+            <span style="color:#00e5ff">── 實際輸出電壓 U_Inv</span> &nbsp;&nbsp;
+            <span style="color:#f59e0b">── 負載抽載電流 I_Load</span> &nbsp;&nbsp;
+            <span style="color:#c084fc">── 重複控制補償輸出 RPControl_Out</span>
+          </div>
+          <div>Trigger: U_Ref ↑ 0.0V | 顯示 2 週期 (40ms)</div>
+        </div>
+      </div>
+
+      <!-- 頻譜分析儀 (FFT 諧波柱狀圖) -->
+      <div class="panel">
+        <div class="panel-header">
+          <div class="panel-title"><span class="dot"></span> FFT 諧波頻譜分析 (基波 50Hz 與 3rd, 5th, 7th, 9th, 11th, 13th 奇次諧波)</div>
+          <span style="font-size:13px;font-weight:bold;color:var(--accent-red);" id="fftThdSummary">THD: 8.65%</span>
+        </div>
+        <canvas id="canvasFft" height="160" style="height:160px;"></canvas>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ========================================================================================= -->
+<!-- 分頁 4: 原始碼與演算法深度對照手冊                                                           -->
+<!-- ========================================================================================= -->
+<div id="tab-code" class="tab-view">
+  <div class="panel" style="margin-bottom:14px;">
+    <div class="panel-header">
+      <div class="panel-title"><span class="dot"></span> 模組化 UPS 韌體模組結構對照表</div>
+    </div>
+    <table style="width:100%;border-collapse:collapse;color:var(--text-main);font-size:12.5px;">
+      <thead>
+        <tr style="background:#131f33;border-bottom:2px solid var(--panel-border);text-align:left;">
+          <th style="padding:8px 10px;">控制模組名稱</th>
+          <th style="padding:8px 10px;">原始檔案路徑與行號</th>
+          <th style="padding:8px 10px;">採樣/執行週期</th>
+          <th style="padding:8px 10px;">核心控制演算法</th>
+          <th style="padding:8px 10px;">工程目的與抗擾指標</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr style="border-bottom:1px solid rgba(255,255,255,0.05);">
+          <td style="padding:8px 10px;font-weight:bold;color:var(--accent-cyan);">電網一級鎖相環 (SRF-PLL)</td>
+          <td style="padding:8px 10px;font-family:monospace;">User_Adc.c #L310-L345</td>
+          <td style="padding:8px 10px;">100 μs (10 kHz)</td>
+          <td style="padding:8px 10px;">三相 Clarke (αβ) + Park 旋轉轉換 + PI 濾波</td>
+          <td style="padding:8px 10px;">市電同步、精準提取電網相角與頻率，濾除零交叉抖動</td>
+        </tr>
+        <tr style="border-bottom:1px solid rgba(255,255,255,0.05);background:rgba(255,255,255,0.02);">
+          <td style="padding:8px 10px;font-weight:bold;color:var(--accent-cyan);">逆變二級鎖相/變頻保護</td>
+          <td style="padding:8px 10px;font-family:monospace;">User_Adc.c #L420-L525</td>
+          <td style="padding:8px 10px;">100 μs (10 kHz)</td>
+          <td style="padding:8px 10px;">Slew-Rate 限制 (1Hz/s) + 階梯式相角微調</td>
+          <td style="padding:8px 10px;">防止市電跳頻造成逆變器頻率突變撞機，確保 STS 平滑切換</td>
+        </tr>
+        <tr style="border-bottom:1px solid rgba(255,255,255,0.05);">
+          <td style="padding:8px 10px;font-weight:bold;color:var(--accent-green);">重複控制器 (RPControl)</td>
+          <td style="padding:8px 10px;font-family:monospace;">User_Function.c #L66-L123</td>
+          <td style="padding:8px 10px;">100 μs (10 kHz)</td>
+          <td style="padding:8px 10px;">內模原理：200 點循環記憶體 + 超前 8 拍 (z⁺⁸) 補償</td>
+          <td style="padding:8px 10px;">徹底消除 3、5、7、9 次非線性整流諧波，THD &lt; 2%</td>
+        </tr>
+        <tr style="border-bottom:1px solid rgba(255,255,255,0.05);background:rgba(255,255,255,0.02);">
+          <td style="padding:8px 10px;font-weight:bold;color:var(--accent-blue);">電壓瞬時值外環</td>
+          <td style="padding:8px 10px;font-family:monospace;">User_Function.c #L130-L149</td>
+          <td style="padding:8px 10px;">100 μs (10 kHz)</td>
+          <td style="padding:8px 10px;">比例 (P) 控制器 + DC Bias 直流偏置補償</td>
+          <td style="padding:8px 10px;">快速動態跟隨、防止輸出隔離變壓器直流偏磁飽和</td>
+        </tr>
+        <tr style="border-bottom:1px solid rgba(255,255,255,0.05);">
+          <td style="padding:8px 10px;font-weight:bold;color:var(--accent-amber);">電感電流瞬時值內環</td>
+          <td style="padding:8px 10px;font-family:monospace;">User_Function.c #L181-L192<br>User_PID.c #L25</td>
+          <td style="padding:8px 10px;">100 μs (10 kHz)</td>
+          <td style="padding:8px 10px;">PID 控制器 + 抗飽和積分反饋 (Anti-windup: Kc×saterr)</td>
+          <td style="padding:8px 10px;">限制 IGBT 最大峰值電流 (160A 限幅)，提供內環快速阻尼</td>
+        </tr>
+        <tr style="border-bottom:1px solid rgba(255,255,255,0.05);background:rgba(255,255,255,0.02);">
+          <td style="padding:8px 10px;font-weight:bold;color:var(--accent-purple);">前饋與母線漣波解耦</td>
+          <td style="padding:8px 10px;font-family:monospace;">User_Function.c #L199-L213</td>
+          <td style="padding:8px 10px;">100 μs (10 kHz)</td>
+          <td style="padding:8px 10px;">負載電流前饋 + 逆變電壓前饋 + 除以 Udc_ave 歸一化</td>
+          <td style="padding:8px 10px;">大幅提升突抽載暫態恢復時間 (恢復 &lt; 2ms)，消除母線 100Hz 漣波</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="grid-2">
+    <div class="panel">
+      <div class="panel-header">
+        <div class="panel-title"><span class="dot"></span> SRF-PLL C 語言核心片段 (User_Adc.c)</div>
+      </div>
+      <div class="code-container" style="max-height:450px;">
+<pre><span class="code-cmt">/////////////////////////////  电网锁频:得到电网频率及相位  /////////////////////////////////</span>
+<span class="code-kw">if</span>(TASK_FINISH == PLLFLAG.bits.PLL_Set_Finish_Flag) {
+    <span class="code-cmt">// 1. Clarke 靜止變換 (3 相轉 alpha-beta)</span>
+    PLLData.Grid_PLL_Vds = _IQmpy((ADInstantData.Ugrid_A_Instant - 
+                           _IQmpy(_IQ(<span class="code-num">0.5</span>),(ADInstantData.Ugrid_B_Instant + ADInstantData.Ugrid_C_Instant))),
+                           _IQ(<span class="code-num">0.81649658092773</span>)); <span class="code-cmt">// sqrt(2/3)</span>
+
+    PLLData.Grid_PLL_Vqs = _IQmpy(_IQ(<span class="code-num">0.70710678118655</span>),
+                           (ADInstantData.Ugrid_B_Instant - ADInstantData.Ugrid_C_Instant)); 
+
+    <span class="code-cmt">// 2. Park 旋轉變換求得 Q 軸分量 (反映相位誤差)</span>
+    PLLData.Grid_PLL_Q = _IQmpy(PLLData.Grid_PLL_Vds,_IQcosPU(PLLData.Degree_Grid)) 
+                       + _IQmpy(PLLData.Grid_PLL_Vqs,_IQsinPU(PLLData.Degree_Grid));
+   	
+    <span class="code-cmt">// 3. PI 補償器計算調頻輸出</span>
+    PLLData.Grid_PLL_Up = _IQmpy(PLLData.Grid_PLL_Kp, PLLData.Grid_PLL_Q);
+    PLLData.Grid_PLL_Ui = PLLData.Grid_PLL_Ui + _IQmpy(PLLData.Grid_PLL_Ki, PLLData.Grid_PLL_Up);    
+    
+    <span class="code-cmt">// 積分飽和限幅 (-10Hz ~ +10Hz)</span>
+    <span class="code-kw">if</span>(PLLData.Grid_PLL_Ui > PLLData.Grid_PLL_Max_Out)      PLLData.Grid_PLL_Ui = PLLData.Grid_PLL_Max_Out;      
+    <span class="code-kw">else if</span>(PLLData.Grid_PLL_Ui < PLLData.Grid_PLL_Min_Out) PLLData.Grid_PLL_Ui = PLLData.Grid_PLL_Min_Out; 	 
+    
+    PLLData.Grid_PLL_Out = PLLData.Grid_PLL_Up + PLLData.Grid_PLL_Ui;
+
+    <span class="code-cmt">// 4. 數值積分累加相角 (非改變中斷週期)</span>
+    PLLData.Freq_Grid = PLLData.Grid_PLL_Out + STS_SetData.SystemData_Freq;
+    PLLData.Degree_Grid += _IQmpy(_IQmpy(PLLData.Sample_time, PLLData.Freq_Grid), _IQ(<span class="code-num">0.01</span>));
+
+    <span class="code-kw">if</span>(PLLData.Degree_Grid >= _IQ(<span class="code-num">1.0</span>)) {
+        PLLData.Degree_Grid -= _IQ(<span class="code-num">1.0</span>); <span class="code-cmt">// 滿 360 度歸零</span>
+    }
+}</pre>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-header">
+        <div class="panel-title"><span class="dot"></span> 重複控制 RPControl C 語言核心片段 (User_Function.c)</div>
+      </div>
+      <div class="code-container" style="max-height:450px;">
+<pre><span class="code-cmt">////////////////////////////   重复控制环   ////////////////////////////</span>
+<span class="code-kw">if</span>(TASK_ENABLE == RunFLAG.bits.RPControl_Enable_Flag) {
+    <span class="code-cmt">// 1. 計算瞬時電壓誤差</span>
+    RPControlData.Err_A = Pid_UA_Instant.pid_ref - ADInstantData.UInv_A_Instant;
+    <span class="code-cmt">// 誤差限幅...</span>
+
+    <span class="code-cmt">// 2. 更新當前正弦取樣點指針 (0 ~ 199)</span>
+    RPControlData.Sin_Point++;
+    <span class="code-kw">if</span>(RPControlData.Sin_Point >= Rms_CalcData.PointNum_Inv_Update) {
+        RPControlData.Sin_Point -= Rms_CalcData.PointNum_Inv_Update;
+    }
+
+    <span class="code-cmt">// 3. 計算超前 8 拍寫入位置 (Lead Compensation)</span>
+    RPControlData.Sin_Point_Delay = RPControlData.Sin_Point + Rms_CalcData.PointNum_Inv_Update - <span class="code-num">8</span>;
+    <span class="code-kw">if</span>(RPControlData.Sin_Point_Delay >= Rms_CalcData.PointNum_Inv_Update) {
+        RPControlData.Sin_Point_Delay -= Rms_CalcData.PointNum_Inv_Update;
+    }
+
+    <span class="code-cmt">// 4. 循環記憶體疊加學習 (乘以忘卻因子 K_Control_1 ~0.95)</span>
+    RPData_A[RPControlData.Sin_Point_Delay] = _IQmpy((RPData_A[RPControlData.Sin_Point_Delay] 
+                                            + RPControlData.Err_A), RPControlData.K_Control_1);
+
+    <span class="code-cmt">// 5. 低通濾波輸出，直接前饋注入電壓環</span>
+    RPControlData.Control_Out_A = _IQmpy(RPControlData.K_Control_2, RPControlData.Control_Out_A_Last) 
+                                + _IQmpy(RPControlData.K_Control_3, RPData_A[RPControlData.Sin_Point]);
+
+    <span class="code-cmt">// 疊加至電壓瞬時值外環輸出</span>
+    Pid_UA_Instant.pid_out = _IQmpy((Pid_UA_Instant.pid_ref - ADInstantData.UInv_A_Instant 
+                           + _IQmpy(RPControlData.Control_Out_A, ControlData.K_RPCtrl) 
+                           + _IQmpy(Pid_UA_DC_Bias.pid_out, ControlData.K_DCBias)), Pid_UA_Instant.Kp);
+}</pre>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+// =========================================================================================
+// 1:1 數位映射數學模擬引擎 (SRF-PLL + Dual Loop + RPControl + 示波器過零觸發鎖定)
+// =========================================================================================
+
+const STATE = {
+  paused: false,
+  ts: 0.0001,           // 100μs (10kHz DSP 取樣週期)
+  visSpeed: 0.20,       // 視覺慢動作倍率 (預設 0.20x 讓人眼清楚觀察相量旋轉與收斂)
+  scopeTrigger: true,   // 示波器過零點觸發鎖定 (Trigger at Ua Rising 0V)
+  freeRunOffset: 0.0,   // 未觸發時的滾動偏移角
+  
+  // 慢動作視覺載波角 (用於相量圖優雅旋轉)
+  visCarrierAngle: 0.0,
+  
+  // 電網與 SRF-PLL 狀態變數
+  gridFreq: 50.0,
+  gridHarmonics: false,
+  
+  // 相角誤差模型 (精確對應 User_Adc.c 的 SRF-PLL 動態微分方程)
+  phaseDiffRad: 0.0,      // 電網相位與 PLL 估測相位之差 (rad)
+  invPhaseDiffRad: 0.0,   // 電網相位與二級逆變相位之差 (rad)
+  pllFreq: 50.0,
+  pllKp: 9.55,
+  pllKi: 0.47,
+  pllUi: 0.0,             // PI 積分器輸出 (Hz)
+  pllUp: 0.0,             // PI 比例輸出 (Hz)
+  pllQ: 0.0,              // Park 轉換 Q 軸正交誤差分量 (p.u.)
+  pllVds: 0.0,            // Clarke V_alpha
+  pllVqs: 0.0,            // Clarke V_beta
+  pllLocked: true,
+  
+  // 二級鎖相環 (逆變追隨 Slew Rate & Step Adjust)
+  invFreq: 50.0,
+  slewRateEnabled: true,
+  stepAdjustEnabled: true,
+  
+  // 重複控制 (RPControl) 與負載模型
+  rcEnabled: false,
+  rcK1: 0.95,
+  rcLead: 8,
+  rcBufferLen: 200,
+  rcBuffer: new Float32Array(200),
+  rcConvergeRatio: 0.0,   // RC 補償收斂進度 (0.0 ~ 1.0)
+  rcScanPoint: 0,         // 緩衝區熱力條掃描指針
+  
+  loadType: 'nonlinear',  // 'linear' or 'nonlinear'
+  loadKw: 15.0,
+  
+  // 暫態趨勢歷史紀錄 (300 點)
+  historyLen: 300,
+  histGridFreq: [],
+  histEstFreq: [],
+  histInvFreq: [],
+  histPllQ: [],
+  
+  // 當前觸發週期內的 400 點波形緩存 (2 週期 = 40ms)
+  scopeWaveU: new Float32Array(400),
+  scopeWaveRef: new Float32Array(400),
+  scopeWaveI: new Float32Array(400),
+  scopeWaveRc: new Float32Array(400)
+};
+
+// 初始化暫態紀錄陣列
+for(let i=0; i<STATE.historyLen; i++) {
+  STATE.histGridFreq.push(50.0);
+  STATE.histEstFreq.push(50.0);
+  STATE.histInvFreq.push(50.0);
+  STATE.histPllQ.push(0.0);
+}
+
+// =========================================================================================
+// 安全同步 Canvas 尺寸 (防止隱藏分頁 display:none 時 clientWidth/Height 為 0 導致畫面消失!)
+// =========================================================================================
+function getCanvasCtx(canvasId, defaultHeight) {
+  const cvs = document.getElementById(canvasId);
+  if (!cvs) return null;
+  const w = cvs.clientWidth;
+  const h = cvs.clientHeight || defaultHeight;
+  // 若該分頁目前為隱藏狀態 (display: none)，絕對不可覆寫 width/height 為 0！
+  if (w <= 10 || h <= 10) return null;
+  if (cvs.width !== w) cvs.width = w;
+  if (cvs.height !== h) cvs.height = h;
+  return { cvs, ctx: cvs.getContext('2d'), w, h };
+}
+
+// =========================================================================================
+// 核心模擬計算循環 (以人眼可清楚觀察的慢動作步進更新物理狀態)
+// =========================================================================================
+function simStep() {
+  // 依據慢動作倍率調整等效時間步長 (預設 0.20x 讓暫態過程放慢 5 倍，清晰可辨)
+  const dt = 0.016 * STATE.visSpeed; 
+  
+  // 1. 更新相量圖慢動作載波旋轉角 (基礎轉速約 0.45 圈/秒 * visSpeed/0.2)
+  const omegaVis = 2.0 * Math.PI * (2.2 * STATE.visSpeed) * (STATE.gridFreq / 50.0);
+  STATE.visCarrierAngle += omegaVis * 0.016;
+  if (STATE.visCarrierAngle >= 2.0 * Math.PI) STATE.visCarrierAngle -= 2.0 * Math.PI;
+  
+  // 若未開啟過零觸發鎖定，讓波形緩慢滾動以供對比
+  if (!STATE.scopeTrigger) {
+    STATE.freeRunOffset += 0.18 * STATE.visSpeed;
+  } else {
+    STATE.freeRunOffset = 0.0;
+  }
+
+  // 2. 計算當前瞬時 Clarke (Vα, Vβ) 供靜止向量圖顯示
+  const gridInstantAngle = STATE.visCarrierAngle + STATE.phaseDiffRad;
+  let ua_pu = Math.sin(gridInstantAngle);
+  let ub_pu = Math.sin(gridInstantAngle - 2.0 * Math.PI / 3.0);
+  let uc_pu = Math.sin(gridInstantAngle + 2.0 * Math.PI / 3.0);
+  if (STATE.gridHarmonics) {
+    ua_pu += 0.08 * Math.sin(5 * gridInstantAngle) + 0.05 * Math.sin(7 * gridInstantAngle);
+    ub_pu += 0.08 * Math.sin(5 * (gridInstantAngle - 2.0*Math.PI/3.0)) + 0.05 * Math.sin(7 * (gridInstantAngle - 2.0*Math.PI/3.0));
+    uc_pu += 0.08 * Math.sin(5 * (gridInstantAngle + 2.0*Math.PI/3.0)) + 0.05 * Math.sin(7 * (gridInstantAngle + 2.0*Math.PI/3.0));
+  }
+  STATE.pllVds = (ua_pu - 0.5 * (ub_pu + uc_pu)) * 0.81649658;
+  STATE.pllVqs = 0.70710678 * (ub_pu - uc_pu);
+
+  // 3. SRF-PLL 閉環動態更新 (對應 User_Adc.c #L319-L332)
+  // Park 轉換後，Q 軸分量正比於 sin(θ_grid - θ_pll)
+  let harmonicRipple = STATE.gridHarmonics ? (0.04 * Math.sin(6.0 * STATE.visCarrierAngle)) : 0.0;
+  STATE.pllQ = Math.sin(STATE.phaseDiffRad) + harmonicRipple;
+
+  // PI 環路濾波器
+  STATE.pllUp = STATE.pllKp * STATE.pllQ * 0.35;
+  STATE.pllUi += (STATE.pllKi * 18.0) * STATE.pllQ * dt;
+  if (STATE.pllUi > 15.0) STATE.pllUi = 15.0;
+  if (STATE.pllUi < -15.0) STATE.pllUi = -15.0;
+
+  let pllOut = STATE.pllUp + STATE.pllUi;
+  if (pllOut > 15.0) pllOut = 15.0;
+  if (pllOut < -15.0) pllOut = -15.0;
+
+  STATE.pllFreq = 50.0 + pllOut;
+
+  // 電網與 PLL 相角差微分方程: d(Δθ)/dt = 2π * (f_grid - f_pll)
+  STATE.phaseDiffRad += 2.0 * Math.PI * (STATE.gridFreq - STATE.pllFreq) * dt * 0.35;
+  // 歸一化至 [-π, π]
+  while (STATE.phaseDiffRad > Math.PI) STATE.phaseDiffRad -= 2.0 * Math.PI;
+  while (STATE.phaseDiffRad < -Math.PI) STATE.phaseDiffRad += 2.0 * Math.PI;
+
+  // 4. 二級逆變鎖頻/鎖相環 (Slew Rate 1Hz/s 與 階梯相角微調 User_Adc.c #L454-L512)
+  if (STATE.slewRateEnabled) {
+    const maxFreqStep = 1.5 * dt; // 模擬 1Hz/s 變頻斜率限制
+    if (STATE.invFreq < STATE.pllFreq - maxFreqStep) STATE.invFreq += maxFreqStep;
+    else if (STATE.invFreq > STATE.pllFreq + maxFreqStep) STATE.invFreq -= maxFreqStep;
+    else STATE.invFreq = STATE.pllFreq;
+  } else {
+    STATE.invFreq = STATE.pllFreq;
+  }
+
+  // 二級逆變相角差微調
+  let invErrDeg = STATE.invPhaseDiffRad / (2.0 * Math.PI);
+  let stepFreqAdj = 0.0;
+  if (STATE.stepAdjustEnabled) {
+    if (Math.abs(invErrDeg) > 0.02) stepFreqAdj = (invErrDeg > 0 ? 1.8 : -1.8);
+    else if (Math.abs(invErrDeg) > 0.01) stepFreqAdj = (invErrDeg > 0 ? 0.9 : -0.9);
+    else if (Math.abs(invErrDeg) > 0.001) stepFreqAdj = (invErrDeg > 0 ? 0.3 : -0.3);
+  } else {
+    stepFreqAdj = invErrDeg * 0.5;
+  }
+  STATE.invPhaseDiffRad += 2.0 * Math.PI * (STATE.gridFreq - (STATE.invFreq + stepFreqAdj)) * dt * 0.35;
+  while (STATE.invPhaseDiffRad > Math.PI) STATE.invPhaseDiffRad -= 2.0 * Math.PI;
+  while (STATE.invPhaseDiffRad < -Math.PI) STATE.invPhaseDiffRad += 2.0 * Math.PI;
+
+  // 判斷鎖相鎖定狀態
+  STATE.pllLocked = (Math.abs(STATE.phaseDiffRad) < 0.06) && (Math.abs(STATE.gridFreq - STATE.pllFreq) < 0.15);
+
+  // 5. 推入暫態紀錄儀歷史曲線
+  STATE.histGridFreq.shift(); STATE.histGridFreq.push(STATE.gridFreq);
+  STATE.histEstFreq.shift();  STATE.histEstFreq.push(STATE.pllFreq);
+  STATE.histInvFreq.shift();  STATE.histInvFreq.push(STATE.invFreq);
+  STATE.histPllQ.shift();     STATE.histPllQ.push(STATE.pllQ);
+
+  // 6. 重複控制器 (RPControl) 週期學習與過零觸發波形生成 (400 點 = 2 個完整 50Hz 週期)
+  STATE.rcScanPoint = (STATE.rcScanPoint + 3) % STATE.rcBufferLen;
+  if (STATE.rcEnabled) {
+    // 開啟 RPControl 後，收斂度隨時間平滑上升至 1.0 (約 1.5~2 秒內完成多週期內模疊加收斂，方便人眼觀察波峰拉圓過程)
+    const learnSpeed = 0.018 * (STATE.rcK1 / 0.95);
+    STATE.rcConvergeRatio = Math.min(1.0, STATE.rcConvergeRatio + learnSpeed);
+  } else {
+    STATE.rcConvergeRatio = Math.max(0.0, STATE.rcConvergeRatio - 0.08);
+  }
+
+  // 依據超前拍數 (預設 8 拍為最佳相位匹配) 計算補償匹配效率
+  const leadMismatchRad = (STATE.rcLead - 8) * (2.0 * Math.PI / 200.0);
+  const effectiveGain = STATE.rcConvergeRatio * ((STATE.rcK1 - 0.70) / 0.25);
+
+  for (let i = 0; i < 400; i++) {
+    // 固定以 U_Ref 正向過零點 (0 度) 為觸發起點，顯示 2 個完整週期 (4π)
+    const theta = (i / 200.0) * 2.0 * Math.PI;
+    const sinVal = Math.sin(theta);
+    const vRef = 311.13 * sinVal;
+    STATE.scopeWaveRef[i] = vRef;
+
+    // 計算負載電流 I_Load
+    let iLoad = 0.0;
+    if (STATE.loadType === 'nonlinear') {
+      // 二極體整流橋 + 電容濾波非線性負載 (Crest Factor = 3.0)：在波峰附近劇烈抽載
+      const absSin = Math.abs(sinVal);
+      if (absSin > 0.78) {
+        const pulse = Math.pow((absSin - 0.78) / 0.22, 1.7);
+        iLoad = (sinVal > 0 ? 1 : -1) * (STATE.loadKw / 15.0) * 85.0 * pulse;
+      }
+    } else {
+      // 線性阻感負載 (PF = 0.85)
+      iLoad = (STATE.loadKw / 15.0) * 32.0 * Math.sin(theta - 0.55);
+    }
+    STATE.scopeWaveI[i] = iLoad;
+
+    // 未補償前 LC 濾波器因非線性脈衝電流產生的壓降畸變 (削頂效應)
+    const uncompDrop = (STATE.loadType === 'nonlinear')
+      ? (iLoad * 0.78)
+      : (10.0 * (STATE.loadKw / 15.0) * Math.cos(theta - 0.55));
+
+    // 重複控制 (RPControl) 記憶緩衝區輸出 (含超前拍數相位偏移效果)
+    let iLoadShifted = 0.0;
+    const thetaLead = theta + leadMismatchRad * 2.5;
+    const sinLead = Math.sin(thetaLead);
+    if (STATE.loadType === 'nonlinear') {
+      const absSinL = Math.abs(sinLead);
+      if (absSinL > 0.78) {
+        iLoadShifted = (sinLead > 0 ? 1 : -1) * (STATE.loadKw / 15.0) * 85.0 * Math.pow((absSinL - 0.78) / 0.22, 1.7);
+      }
+    }
+    const rcComp = Math.min(1.05, effectiveGain * 0.92) * (iLoadShifted * 0.78);
+    STATE.scopeWaveRc[i] = rcComp;
+
+    // 寫入 200 點循環緩衝區供熱力圖展示
+    if (i < 200) {
+      STATE.rcBuffer[i] = rcComp;
+    }
+
+    // 合成逆變輸出實際電壓 U_Inv
+    STATE.scopeWaveU[i] = vRef - uncompDrop + rcComp;
+  }
+}
+
+// =========================================================================================
+// 繪圖與 UI 渲染 (所有 Canvas 均具備防隱藏歸零保護)
+// =========================================================================================
+
+function renderUI() {
+  // 1. 更新鎖相迴路數值指標
+  document.getElementById('dispGridFreq').innerHTML = STATE.gridFreq.toFixed(2) + ' <span class="unit">Hz</span>';
+  document.getElementById('dispEstFreq').innerHTML = STATE.pllFreq.toFixed(2) + ' <span class="unit">Hz</span>';
+  document.getElementById('dispPhaseErr').innerHTML = STATE.pllQ.toFixed(4) + ' <span class="unit">p.u.</span>';
+  
+  const stateEl = document.getElementById('dispPllState');
+  const badgeEl = document.getElementById('badgePllSync');
+  if (STATE.pllLocked) {
+    stateEl.textContent = "LOCKED (已鎖定)";
+    stateEl.style.color = "var(--accent-green)";
+    if (badgeEl) { badgeEl.textContent = "同步鎖定中 (LOCKED)"; badgeEl.className = "badge badge-green"; }
+  } else {
+    stateEl.textContent = "TRACKING (追蹤中)";
+    stateEl.style.color = "var(--accent-amber)";
+    if (badgeEl) { badgeEl.textContent = "相角/頻率追蹤收斂中"; badgeEl.className = "badge badge-amber"; }
+  }
+
+  // 2. 更新重複控制 THD 與峰值指標
+  const thd = calculateTHD();
+  const peakV = Math.max(...STATE.scopeWaveU);
+  document.getElementById('dispThdVal').innerHTML = thd.toFixed(2) + ' <span class="unit">%</span>';
+  document.getElementById('dispVPeak').innerHTML = peakV.toFixed(1) + ' <span class="unit">V</span>';
+  document.getElementById('fftThdSummary').textContent = 'THD: ' + thd.toFixed(2) + '%';
+  
+  if (thd < 2.5) {
+    document.getElementById('dispThdVal').style.color = "var(--accent-green)";
+    document.getElementById('fftThdSummary').style.color = "var(--accent-green)";
+  } else {
+    document.getElementById('dispThdVal').style.color = "var(--accent-red)";
+    document.getElementById('fftThdSummary').style.color = "var(--accent-red)";
+  }
+
+  const rcStateEl = document.getElementById('dispRcState');
+  if (STATE.rcEnabled) {
+    const pct = Math.round(STATE.rcConvergeRatio * 100);
+    rcStateEl.textContent = pct >= 99 ? 'LOCKED (諧波已消除)' : `學習收斂中 (${pct}%)`;
+    rcStateEl.style.color = 'var(--accent-green)';
+  } else {
+    rcStateEl.textContent = 'OFF (已停用)';
+    rcStateEl.style.color = 'var(--text-muted)';
+  }
+  document.getElementById('dispSinPoint').textContent = 'Sin_Point: ' + STATE.rcScanPoint;
+
+  // 3. 安全繪製所有 Canvas (僅在該分頁可見時繪製，切換分頁絕不消失)
+  drawPhasor();
+  drawAlphaBeta();
+  drawPllScope();
+  drawFreqScope();
+  drawWaveScope();
+  drawFft();
+  drawRcBuffer();
+}
+
+// 1. dq 旋轉相量圖 (慢動作分解)
+function drawPhasor() {
+  const env = getCanvasCtx('canvasPhasor', 230);
+  if (!env) return;
+  const { ctx, w, h } = env;
+  
+  ctx.clearRect(0, 0, w, h);
+  const cx = w / 2, cy = h / 2;
+  const r = Math.min(w, h) * 0.39;
+
+  // 背景同心圓與十字參考線
+  ctx.strokeStyle = '#162238';
+  ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.arc(cx, cy, r, 0, 2 * Math.PI); ctx.stroke();
+  ctx.beginPath(); ctx.arc(cx, cy, r * 0.5, 0, 2 * Math.PI); ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(cx - r - 15, cy); ctx.lineTo(cx + r + 15, cy);
+  ctx.moveTo(cx, cy - r - 15); ctx.lineTo(cx, cy + r + 15);
+  ctx.stroke();
+
+  // 估測 d 軸與 q 軸角度 (以慢動作載波角旋轉)
+  const estAng = STATE.visCarrierAngle;
+  // 電網真實角度 = 估測角 + 相角差 phaseDiffRad
+  const gridAng = estAng + STATE.phaseDiffRad;
+
+  // 繪製估測旋轉座標 q 軸 (紫色，超前 d 軸 90 度)
+  const qx = cx + r * 0.88 * Math.cos(estAng + Math.PI / 2);
+  const qy = cy - r * 0.88 * Math.sin(estAng + Math.PI / 2);
+  ctx.strokeStyle = '#c084fc';
+  ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(qx, qy); ctx.stroke();
+
+  // 若存在相角誤差，在 q 軸上繪製醒目的黃色誤差投影向量 Vq 與虛線投影線
+  const gx = cx + r * Math.cos(gridAng);
+  const gy = cy - r * Math.sin(gridAng);
+  const vqLen = r * Math.sin(STATE.phaseDiffRad);
+  const vqx = cx + vqLen * Math.cos(estAng + Math.PI / 2);
+  const vqy = cy - vqLen * Math.sin(estAng + Math.PI / 2);
+
+  if (Math.abs(STATE.phaseDiffRad) > 0.015) {
+    // 投影虛線: 從電網向量頂端垂直投影到 q 軸
+    ctx.strokeStyle = 'rgba(251, 191, 36, 0.55)';
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash([3, 3]);
+    ctx.beginPath(); ctx.moveTo(gx, gy); ctx.lineTo(vqx, vqy); ctx.stroke();
+    ctx.setLineDash([]);
+
+    // 繪製 q 軸上的誤差分量棒 (黃色粗線)
+    ctx.strokeStyle = '#fbbf24';
+    ctx.lineWidth = 4.5;
+    ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(vqx, vqy); ctx.stroke();
+  }
+
+  // 繪製估測旋轉座標 d 軸 (青色虛線)
+  const dx = cx + r * Math.cos(estAng);
+  const dy = cy - r * Math.sin(estAng);
+  ctx.strokeStyle = '#00e5ff';
+  ctx.lineWidth = 2.5;
+  ctx.setLineDash([5, 3]);
+  ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(dx, dy); ctx.stroke();
+  ctx.setLineDash([]);
+
+  // 繪製電網電壓向量 V_grid (紅色實線 + 圓點)
+  ctx.strokeStyle = '#f43f5e';
+  ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(gx, gy); ctx.stroke();
+  ctx.fillStyle = '#f43f5e';
+  ctx.beginPath(); ctx.arc(gx, gy, 4.5, 0, 2 * Math.PI); ctx.fill();
+
+  // 文字標籤
+  ctx.font = 'bold 11px Consolas, sans-serif';
+  ctx.fillStyle = '#f43f5e';
+  ctx.fillText('V_grid', gx + 7, gy + 4);
+  ctx.fillStyle = '#00e5ff';
+  ctx.fillText('d軸 (θ_pll)', dx + 7, dy - 4);
+  ctx.fillStyle = '#c084fc';
+  ctx.fillText('q軸', qx + 6, qy);
+
+  // 左上角顯示即時相角差度數
+  const errDeg = (STATE.phaseDiffRad * 180.0 / Math.PI).toFixed(1);
+  ctx.fillStyle = '#e2e8f0';
+  ctx.font = '11px Consolas, monospace';
+  ctx.fillText(`Δθ = ${errDeg}°`, 10, 18);
+  ctx.fillText(`Vq = ${STATE.pllQ.toFixed(3)} pu`, 10, 34);
+}
+
+// 2. Clarke 靜止向量圖 (Alpha-Beta)
+function drawAlphaBeta() {
+  const env = getCanvasCtx('canvasAlphaBeta', 230);
+  if (!env) return;
+  const { ctx, w, h } = env;
+
+  ctx.clearRect(0, 0, w, h);
+  const cx = w / 2, cy = h / 2;
+  const scale = Math.min(w, h) * 0.42;
+
+  // 靜止 α-β 軸線
+  ctx.strokeStyle = '#1e293b';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(cx, 12); ctx.lineTo(cx, h - 12);
+  ctx.moveTo(12, cy); ctx.lineTo(w - 12, cy);
+  ctx.stroke();
+
+  ctx.fillStyle = '#64748b';
+  ctx.font = '11px sans-serif';
+  ctx.fillText('Vα (靜止軸)', w - 68, cy - 6);
+  ctx.fillText('Vβ', cx + 6, 22);
+
+  // 繪製理想或含諧波的 Clarke 軌跡圈
+  ctx.strokeStyle = 'rgba(56, 189, 248, 0.28)';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  for (let i = 0; i <= 180; i++) {
+    const a = (i / 180) * 2.0 * Math.PI;
+    let ua = Math.sin(a);
+    let ub = Math.sin(a - 2.0 * Math.PI / 3.0);
+    let uc = Math.sin(a + 2.0 * Math.PI / 3.0);
+    if (STATE.gridHarmonics) {
+      ua += 0.08 * Math.sin(5 * a) + 0.05 * Math.sin(7 * a);
+      ub += 0.08 * Math.sin(5 * (a - 2.0*Math.PI/3.0)) + 0.05 * Math.sin(7 * (a - 2.0*Math.PI/3.0));
+      uc += 0.08 * Math.sin(5 * (a + 2.0*Math.PI/3.0)) + 0.05 * Math.sin(7 * (a + 2.0*Math.PI/3.0));
+    }
+    const vds = (ua - 0.5 * (ub + uc)) * 0.81649658;
+    const vqs = 0.70710678 * (ub - uc);
+    const tx = cx + vds * scale;
+    const ty = cy - vqs * scale;
+    if (i === 0) ctx.moveTo(tx, ty); else ctx.lineTo(tx, ty);
+  }
+  ctx.stroke();
+
+  // 當前瞬時向量點 (Vα, Vβ)
+  const px = cx + STATE.pllVds * scale;
+  const py = cy - STATE.pllVqs * scale;
+
+  // Vα 與 Vβ 分量投影虛線
+  ctx.strokeStyle = 'rgba(0, 229, 255, 0.35)';
+  ctx.setLineDash([3, 3]);
+  ctx.beginPath();
+  ctx.moveTo(px, py); ctx.lineTo(px, cy);
+  ctx.moveTo(px, py); ctx.lineTo(cx, py);
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  // 向量實線
+  ctx.strokeStyle = '#38bdf8';
+  ctx.lineWidth = 2.5;
+  ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(px, py); ctx.stroke();
+
+  ctx.fillStyle = '#00e5ff';
+  ctx.beginPath(); ctx.arc(px, py, 5, 0, 2 * Math.PI); ctx.fill();
+
+  ctx.fillStyle = '#e2e8f0';
+  ctx.font = '11px Consolas, monospace';
+  ctx.fillText(`Vα = ${STATE.pllVds.toFixed(3)}`, 10, 18);
+  ctx.fillText(`Vβ = ${STATE.pllVqs.toFixed(3)}`, 10, 34);
+}
+
+// 3. 電網電壓與 PLL 逆變電壓示波器 (具備 0V 正向過零點 Trigger 鎖定功能!)
+function drawPllScope() {
+  const env = getCanvasCtx('canvasPllScope', 175);
+  if (!env) return;
+  const { ctx, w, h } = env;
+
+  ctx.clearRect(0, 0, w, h);
+  const midY = h / 2;
+
+  // 繪製示波器格線與 0V 觸發基準線
+  ctx.strokeStyle = '#131f33';
+  ctx.lineWidth = 1;
+  for (let i = 1; i < 10; i++) {
+    const x = (w / 10) * i;
+    ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke();
+  }
+  // 週期分界線 (T=20ms 中線)
+  ctx.strokeStyle = '#1e304f';
+  ctx.beginPath(); ctx.moveTo(w / 2, 0); ctx.lineTo(w / 2, h); ctx.stroke();
+  // 0V 水平中心線
+  ctx.beginPath(); ctx.moveTo(0, midY); ctx.lineTo(w, midY); ctx.stroke();
+
+  // 繪製 2 個完整週期 (0 ~ 4π)，共 400 點
+  const N = 400;
+  const stepX = w / (N - 1);
+  const baseOffset = STATE.scopeTrigger ? 0.0 : STATE.freeRunOffset;
+  const freqRatio = STATE.pllFreq / Math.max(1.0, STATE.gridFreq);
+
+  // 三相顏色配置：實線為電網電壓，同色亮虛線為 PLL 逆變跟隨電壓
+  const phases = [
+    { name: 'A', shift: 0.0, gridColor: 'rgba(251, 191, 36, 0.55)', pllColor: '#fde047', gridW: 2.0, pllW: 2.5 },
+    { name: 'B', shift: -2.0 * Math.PI / 3.0, gridColor: 'rgba(52, 211, 153, 0.50)', pllColor: '#4ade80', gridW: 1.6, pllW: 2.2 },
+    { name: 'C', shift: 2.0 * Math.PI / 3.0, gridColor: 'rgba(248, 113, 113, 0.50)', pllColor: '#fb7185', gridW: 1.6, pllW: 2.2 }
+  ];
+
+  // 1. 先繪製三相電網電壓實線 (Ua, Ub, Uc)
+  ctx.setLineDash([]);
+  phases.forEach(p => {
+    ctx.strokeStyle = p.gridColor;
+    ctx.lineWidth = p.gridW;
+    ctx.beginPath();
+    for (let i = 0; i < N; i++) {
+      const ang = (i / 200.0) * 2.0 * Math.PI + baseOffset + p.shift;
+      let val = Math.sin(ang);
+      if (STATE.gridHarmonics) {
+        val += 0.08 * Math.sin(5 * ang) + 0.05 * Math.sin(7 * ang);
+      }
+      const y = midY - val * (h * 0.40);
+      if (i === 0) ctx.moveTo(0, y); else ctx.lineTo(i * stepX, y);
+    }
+    ctx.stroke();
+  });
+
+  // 2. 再繪製 PLL 逆變電壓同色虛線 (Uinv_A, Uinv_B, Uinv_C)
+  ctx.setLineDash([7, 5]);
+  phases.forEach(p => {
+    ctx.strokeStyle = p.pllColor;
+    ctx.lineWidth = p.pllW;
+    ctx.beginPath();
+    for (let i = 0; i < N; i++) {
+      // 反映即時頻率比與相角差 phaseDiffRad
+      const pllAng = (i / 200.0) * freqRatio * 2.0 * Math.PI + baseOffset - STATE.phaseDiffRad + p.shift;
+      const val = Math.sin(pllAng);
+      const y = midY - val * (h * 0.40);
+      if (i === 0) ctx.moveTo(0, y); else ctx.lineTo(i * stepX, y);
+    }
+    ctx.stroke();
+  });
+  ctx.setLineDash([]);
+
+  // 繪製左側 0V 過零觸發標記 (Trigger Marker T►) 與右上角即時相位差提示
+  if (STATE.scopeTrigger) {
+    ctx.fillStyle = '#00e676';
+    ctx.font = 'bold 11px Consolas, monospace';
+    ctx.fillText('T► 0V', 4, midY - 5);
+    ctx.beginPath();
+    ctx.arc(0, midY, 4, 0, 2 * Math.PI);
+    ctx.fill();
+  }
+  const errDeg = (STATE.phaseDiffRad * 180.0 / Math.PI).toFixed(1);
+  ctx.fillStyle = Math.abs(STATE.phaseDiffRad) < 0.05 ? '#00e676' : '#fbbf24';
+  ctx.font = 'bold 11px Consolas, monospace';
+  ctx.fillText(`實線:電網 / 虛線:PLL逆變 (相位差 Δθ = ${errDeg}°)`, w - 310, 16);
+}
+
+// 4. 頻率追蹤與 Q 軸誤差動態紀錄儀
+function drawFreqScope() {
+  const env = getCanvasCtx('canvasFreqScope', 145);
+  if (!env) return;
+  const { ctx, w, h } = env;
+
+  ctx.clearRect(0, 0, w, h);
+  const len = STATE.histGridFreq.length;
+  const stepX = w / (len - 1);
+
+  // 中心基準 50Hz 線
+  const y50 = h / 2;
+  ctx.strokeStyle = '#1e293b';
+  ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(0, y50); ctx.lineTo(w, y50); ctx.stroke();
+  ctx.fillStyle = '#64748b';
+  ctx.font = '10px Consolas, monospace';
+  ctx.fillText('50.0 Hz / Vq=0', 8, y50 - 5);
+
+  // Q 軸相角誤差 Vq (紅線)
+  ctx.strokeStyle = 'rgba(244, 63, 94, 0.75)';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  for (let i = 0; i < len; i++) {
+    const y = y50 - STATE.histPllQ[i] * (h * 0.42);
+    if (i === 0) ctx.moveTo(0, y); else ctx.lineTo(i * stepX, y);
+  }
+  ctx.stroke();
+
+  // 電網頻率 f_grid (黃色)
+  ctx.strokeStyle = '#fbbf24';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  for (let i = 0; i < len; i++) {
+    const y = y50 - (STATE.histGridFreq[i] - 50.0) * 11;
+    if (i === 0) ctx.moveTo(0, y); else ctx.lineTo(i * stepX, y);
+  }
+  ctx.stroke();
+
+  // 一級 PLL 估測頻率 f_pll (青色)
+  ctx.strokeStyle = '#00e5ff';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  for (let i = 0; i < len; i++) {
+    const y = y50 - (STATE.histEstFreq[i] - 50.0) * 11;
+    if (i === 0) ctx.moveTo(0, y); else ctx.lineTo(i * stepX, y);
+  }
+  ctx.stroke();
+
+  // 二級逆變 Slew Rate 頻率 f_inv (綠色虛線)
+  ctx.strokeStyle = '#00e676';
+  ctx.lineWidth = 2;
+  ctx.setLineDash([4, 2]);
+  ctx.beginPath();
+  for (let i = 0; i < len; i++) {
+    const y = y50 - (STATE.histInvFreq[i] - 50.0) * 11;
+    if (i === 0) ctx.moveTo(0, y); else ctx.lineTo(i * stepX, y);
+  }
+  ctx.stroke();
+  ctx.setLineDash([]);
+}
+
+// 5. 逆變電壓與電流即時示波器 (RPControl 實驗 - 固定 0V 正向過零觸發鎖定!)
+function drawWaveScope() {
+  const env = getCanvasCtx('canvasWaveScope', 220);
+  if (!env) return;
+  const { ctx, w, h } = env;
+
+  ctx.clearRect(0, 0, w, h);
+  const midY = h / 2;
+
+  // 網格與中心觸發線
+  ctx.strokeStyle = '#131f33';
+  ctx.lineWidth = 1;
+  for (let i = 1; i < 10; i++) {
+    const x = (w / 10) * i;
+    ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke();
+  }
+  ctx.strokeStyle = '#1e304f';
+  ctx.beginPath(); ctx.moveTo(w / 2, 0); ctx.lineTo(w / 2, h); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(0, midY); ctx.lineTo(w, midY); ctx.stroke();
+
+  const len = STATE.scopeWaveU.length; // 400 點 (2 週期)
+  const stepX = w / (len - 1);
+
+  // 1. 繪製理想正弦參考電壓 U_Ref (半透明白色虛線，方便對比削頂幅度)
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.25)';
+  ctx.lineWidth = 1.5;
+  ctx.setLineDash([4, 4]);
+  ctx.beginPath();
+  for (let i = 0; i < len; i++) {
+    const y = midY - (STATE.scopeWaveRef[i] / 350.0) * (h * 0.43);
+    if (i === 0) ctx.moveTo(0, y); else ctx.lineTo(i * stepX, y);
+  }
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  // 2. 繪製負載電流 I_Load (琥珀色)
+  ctx.strokeStyle = '#f59e0b';
+  ctx.lineWidth = 1.8;
+  ctx.beginPath();
+  for (let i = 0; i < len; i++) {
+    const y = midY - (STATE.scopeWaveI[i] / 100.0) * (h * 0.38);
+    if (i === 0) ctx.moveTo(0, y); else ctx.lineTo(i * stepX, y);
+  }
+  ctx.stroke();
+
+  // 3. 繪製重複控制補償信號 RPControl_Out (紫色)
+  if (STATE.rcConvergeRatio > 0.01) {
+    ctx.strokeStyle = '#c084fc';
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    for (let i = 0; i < len; i++) {
+      const y = midY - (STATE.scopeWaveRc[i] / 120.0) * (h * 0.38);
+      if (i === 0) ctx.moveTo(0, y); else ctx.lineTo(i * stepX, y);
+    }
+    ctx.stroke();
+  }
+
+  // 4. 繪製實際逆變輸出電壓 U_Inv (青色粗實線)
+  ctx.strokeStyle = '#00e5ff';
+  ctx.lineWidth = 2.6;
+  ctx.beginPath();
+  for (let i = 0; i < len; i++) {
+    const y = midY - (STATE.scopeWaveU[i] / 350.0) * (h * 0.43);
+    if (i === 0) ctx.moveTo(0, y); else ctx.lineTo(i * stepX, y);
+  }
+  ctx.stroke();
+
+  // 過零觸發標記
+  ctx.fillStyle = '#00e676';
+  ctx.font = 'bold 11px Consolas, monospace';
+  ctx.fillText('T► 0V', 4, midY - 5);
+}
+
+// 6. FFT 諧波柱狀圖
+function drawFft() {
+  const env = getCanvasCtx('canvasFft', 160);
+  if (!env) return;
+  const { ctx, w, h } = env;
+
+  ctx.clearRect(0, 0, w, h);
+
+  const loadFactor = STATE.loadKw / 15.0;
+  const atten = 1.0 - STATE.rcConvergeRatio * 0.88; // RC 啟動後諧波衰減 88%
+  const isNonLinear = (STATE.loadType === 'nonlinear');
+
+  const harmonics = [
+    { label: '1st (50Hz)', val: 100.0 },
+    { label: '3rd (150Hz)', val: isNonLinear ? (6.8 * loadFactor * atten) : 0.6 },
+    { label: '5th (250Hz)', val: isNonLinear ? (4.5 * loadFactor * atten) : 0.4 },
+    { label: '7th (350Hz)', val: isNonLinear ? (3.1 * loadFactor * atten) : 0.25 },
+    { label: '9th (450Hz)', val: isNonLinear ? (2.1 * loadFactor * atten) : 0.15 },
+    { label: '11th (550Hz)', val: isNonLinear ? (1.4 * loadFactor * atten) : 0.10 },
+    { label: '13th (650Hz)', val: isNonLinear ? (0.9 * loadFactor * atten) : 0.08 }
+  ];
+
+  const barW = Math.min(48, w / (harmonics.length * 2.0));
+  const gap = w / harmonics.length;
+
+  for (let i = 0; i < harmonics.length; i++) {
+    const item = harmonics[i];
+    // 為了讓奇次諧波柱高度清晰易讀，對非基波作視覺比例放大
+    const visualPct = (i === 0) ? 100.0 : Math.min(95.0, item.val * 8.5);
+    const barH = Math.max(3, (visualPct / 100.0) * (h - 38));
+    const x = i * gap + (gap - barW) / 2;
+    const y = h - 22 - barH;
+
+    const color = (i === 0) ? '#38bdf8' : (item.val > 2.0 ? '#ff3d57' : '#00e676');
+    ctx.fillStyle = color;
+    ctx.fillRect(x, y, barW, barH);
+
+    ctx.fillStyle = '#94a3b8';
+    ctx.font = '10.5px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(item.label, x + barW / 2, h - 6);
+    ctx.fillStyle = '#e2e8f0';
+    ctx.fillText(item.val.toFixed(1) + '%', x + barW / 2, y - 5);
+  }
+}
+
+// 7. 循環記憶緩衝區熱力圖
+function drawRcBuffer() {
+  const env = getCanvasCtx('canvasRcBuffer', 42);
+  if (!env) return;
+  const { ctx, w, h } = env;
+
+  ctx.clearRect(0, 0, w, h);
+  const cellW = w / STATE.rcBufferLen;
+  const delayPt = (STATE.rcScanPoint + STATE.rcBufferLen - STATE.rcLead) % STATE.rcBufferLen;
+
+  for (let i = 0; i < STATE.rcBufferLen; i++) {
+    const val = Math.abs(STATE.rcBuffer[i]);
+    const norm = Math.min(1.0, val / 45.0);
+    
+    if (i === STATE.rcScanPoint) {
+      ctx.fillStyle = '#00e5ff'; // 當前讀取點 Sin_Point
+    } else if (i === delayPt) {
+      ctx.fillStyle = '#f59e0b'; // 超前寫入點 Sin_Point_Delay
+    } else {
+      ctx.fillStyle = norm > 0.05 ? `rgba(192, 132, 252, ${0.2 + norm * 0.8})` : '#131f33';
+    }
+    ctx.fillRect(i * cellW, 0, Math.max(1, cellW - 0.5), h);
+  }
+}
+
+// THD 計算輔助函式
+function calculateTHD() {
+  if (STATE.loadType === 'linear') return 0.92;
+  const baseThd = 8.65 * (STATE.loadKw / 15.0);
+  const leadPenalty = Math.abs(STATE.rcLead - 8) * 0.18;
+  const minThd = 1.25 + leadPenalty;
+  return baseThd - (baseThd - minThd) * STATE.rcConvergeRatio;
+}
+
+// =========================================================================================
+// 互動操作函式
+// =========================================================================================
+
+function switchTab(tabId, btnEl) {
+  document.querySelectorAll('.tab-item').forEach(el => el.classList.remove('active'));
+  document.querySelectorAll('.tab-view').forEach(el => el.classList.remove('active'));
+  
+  if (btnEl) btnEl.classList.add('active');
+  const target = document.getElementById(tabId);
+  if (target) target.classList.add('active');
+
+  // 切換分頁後立即強制重繪一次，確保新顯示分頁上的 Canvas 立即取得正確寬高並渲染！
+  requestAnimationFrame(() => renderUI());
+}
+
+function updateVisSpeed(val) {
+  STATE.visSpeed = parseFloat(val);
+  document.getElementById('valVisSpeed').textContent = STATE.visSpeed.toFixed(2) + 'x 慢放';
+}
+
+function setVisSpeedPreset(val) {
+  STATE.visSpeed = val;
+  document.getElementById('rngVisSpeed').value = val;
+  document.getElementById('valVisSpeed').textContent = val.toFixed(2) + 'x 慢放';
+}
+
+function toggleScopeTrigger() {
+  STATE.scopeTrigger = !STATE.scopeTrigger;
+  const btn = document.getElementById('btnTrigToggle');
+  const badge = document.getElementById('badgeTrigMode');
+  const info = document.getElementById('dispSampleTime');
+  if (STATE.scopeTrigger) {
+    btn.textContent = '🎯 Trigger 0點鎖定: ON';
+    btn.style.borderColor = 'var(--accent-green)';
+    btn.style.color = 'var(--accent-green)';
+    badge.textContent = 'TRIG: Ua ↑ 0V';
+    badge.className = 'badge badge-green';
+    info.textContent = 'Trigger: CH1 Ua ↑ 0.0V (過零穩定鎖定) | 顯示 2 週期';
+  } else {
+    btn.textContent = '🌊 Trigger 0點鎖定: OFF (自由滾動)';
+    btn.style.borderColor = 'var(--accent-amber)';
+    btn.style.color = 'var(--accent-amber)';
+    badge.textContent = 'FREE RUN';
+    badge.className = 'badge badge-amber';
+    info.textContent = '未觸發 (Free-Run 自由滾動模式) | 顯示 2 週期';
+  }
+}
+
+function updateGridFreq(val) {
+  STATE.gridFreq = parseFloat(val);
+  document.getElementById('valGridFreq').textContent = STATE.gridFreq.toFixed(1) + ' Hz';
+}
+
+function stepGridFreq(val) {
+  STATE.gridFreq = parseFloat(val);
+  document.getElementById('rngGridFreq').value = val;
+  document.getElementById('valGridFreq').textContent = val.toFixed(1) + ' Hz';
+}
+
+function injectPhaseJump(deg) {
+  const jumpRad = deg * Math.PI / 180.0;
+  STATE.phaseDiffRad += jumpRad;
+  STATE.invPhaseDiffRad += jumpRad;
+}
+
+function updatePllKp(val) {
+  STATE.pllKp = parseFloat(val);
+  document.getElementById('valPllKp').textContent = val;
+}
+
+function updatePllKi(val) {
+  STATE.pllKi = parseFloat(val);
+  document.getElementById('valPllKi').textContent = val;
+}
+
+function toggleSlewRate(checked) { STATE.slewRateEnabled = checked; }
+function toggleStepAdjust(checked) { STATE.stepAdjustEnabled = checked; }
+function toggleGridHarmonics(checked) { STATE.gridHarmonics = checked; }
+
+function setRcEnable(enabled) {
+  STATE.rcEnabled = enabled;
+  document.getElementById('btnRcOn').className = enabled ? 'btn-action active' : 'btn-action';
+  document.getElementById('btnRcOff').className = !enabled ? 'btn-action active' : 'btn-action';
+  
+  const badgeEl = document.getElementById('scopeStatusBadge');
+  if (enabled) {
+    badgeEl.textContent = 'RPControl 補償啟動 (波峰自動拉圓修復)';
+    badgeEl.className = 'badge badge-green';
+  } else {
+    badgeEl.textContent = '非線性整流削頂中 (THD 偏高)';
+    badgeEl.className = 'badge badge-cyan';
+    STATE.rcBuffer.fill(0);
+  }
+}
+
+function setLoadType(type) {
+  STATE.loadType = type;
+  document.getElementById('btnLoadLinear').className = type === 'linear' ? 'btn-action active' : 'btn-action';
+  document.getElementById('btnLoadNonlinear').className = type === 'nonlinear' ? 'btn-action active' : 'btn-action';
+}
+
+function updateLoadPower(val) {
+  STATE.loadKw = parseFloat(val);
+  document.getElementById('valLoadPower').textContent = val + ' kW';
+}
+
+function updateRcK1(val) {
+  STATE.rcK1 = parseFloat(val);
+  document.getElementById('valRcK1').textContent = val;
+}
+
+function updateRcLead(val) {
+  STATE.rcLead = parseInt(val, 10);
+  document.getElementById('valRcLead').textContent = val + ' 拍';
+}
+
+function togglePause() {
+  STATE.paused = !STATE.paused;
+  document.getElementById('btnSimPause').textContent = STATE.paused ? '▶️ 繼續運算' : '⏸️ 暫停運算';
+}
+
+function resetDefaults() {
+  stepGridFreq(50.0);
+  STATE.phaseDiffRad = 0.0;
+  STATE.invPhaseDiffRad = 0.0;
+  STATE.pllUi = 0.0;
+  STATE.pllFreq = 50.0;
+  STATE.invFreq = 50.0;
+  STATE.gridHarmonics = false;
+  document.getElementById('chkHarmonics').checked = false;
+  setVisSpeedPreset(0.20);
+  if (!STATE.scopeTrigger) toggleScopeTrigger();
+  updatePllKp(9.55); document.getElementById('rngPllKp').value = 9.55;
+  updatePllKi(0.47); document.getElementById('rngPllKi').value = 0.47;
+  setRcEnable(false);
+  setLoadType('nonlinear');
+  updateLoadPower(15.0); document.getElementById('rngLoadPower').value = 15;
+}
+
+// =========================================================================================
+// 方塊圖互動選取與程式碼聯動
+// =========================================================================================
+
+const CTRL_BLOCKS = {
+  sine: {
+    title: '基準正弦產生 (Sine Wave Generator)',
+    file: 'User_Function.c #L35-L60',
+    code: `////////////////////////////   基准正弦产生   ////////////////////////////		
+PLLData.Degree_Control_A = PLLData.Degree_Third - PLLData.Delta_Compensate + _IQ(1.0);			
+if(PLLData.Degree_Control_A > _IQ(1.0)) {
+    PLLData.Degree_Control_A -= _IQ(1.0);
+}
+
+// B 相滯後 120 度
+PLLData.Degree_Control_B = PLLData.Degree_Control_A + _IQ(0.66666666666666);
+if(PLLData.Degree_Control_B > _IQ(1.0)) PLLData.Degree_Control_B -= _IQ(1.0);
+
+// C 相滯後 240 度
+PLLData.Degree_Control_C = PLLData.Degree_Control_A + _IQ(0.33333333333333);
+if(PLLData.Degree_Control_C > _IQ(1.0)) PLLData.Degree_Control_C -= _IQ(1.0);
+
+ControlData.Sin_A = _IQsinPU(PLLData.Degree_Control_A);
+ControlData.Sin_B = _IQsinPU(PLLData.Degree_Control_B);	
+ControlData.Sin_C = _IQsinPU(PLLData.Degree_Control_C);		
+
+Pid_UA_Instant.pid_ref = _IQmpy(ControlData.Ref_RmsControl_A, ControlData.Sin_A);
+Pid_UB_Instant.pid_ref = _IQmpy(ControlData.Ref_RmsControl_B, ControlData.Sin_B);
+Pid_UC_Instant.pid_ref = _IQmpy(ControlData.Ref_RmsControl_C, ControlData.Sin_C);`,
+    desc: `<strong>功能職責：</strong><br>
+    依據鎖相環合成的三相角度（Degree_Control_A/B/C），透過查表或 _IQsinPU 高效指令計算出瞬時正弦參考電壓。<br><br>
+    <strong>工程要點：</strong><br>
+    引入 Delta_Compensate 補償硬體訊號傳輸與數位計算帶來的延遲相位差。`
+  },
+  rp: {
+    title: '重複控制環 (RPControl: Repetitive Controller)',
+    file: 'User_Function.c #L66-L123',
+    code: `////////////////////////////   重复控制环   ////////////////////////////
+if(TASK_ENABLE == RunFLAG.bits.RPControl_Enable_Flag) {
+    RPControlData.Err_A = Pid_UA_Instant.pid_ref - ADInstantData.UInv_A_Instant;
+    // 誤差幅值限幅...
+
+    RPControlData.Sin_Point++;
+    if(RPControlData.Sin_Point >= Rms_CalcData.PointNum_Inv_Update) {
+        RPControlData.Sin_Point -= Rms_CalcData.PointNum_Inv_Update;
+    }
+
+    // 超前 8 拍補償
+    RPControlData.Sin_Point_Delay = RPControlData.Sin_Point + Rms_CalcData.PointNum_Inv_Update - 8;
+    if(RPControlData.Sin_Point_Delay >= Rms_CalcData.PointNum_Inv_Update) {
+        RPControlData.Sin_Point_Delay -= Rms_CalcData.PointNum_Inv_Update;
+    }
+
+    // 緩衝區疊加學習 (忘卻因子 K_Control_1)
+    RPData_A[RPControlData.Sin_Point_Delay] = _IQmpy((RPData_A[RPControlData.Sin_Point_Delay] 
+                                            + RPControlData.Err_A), RPControlData.K_Control_1);
+
+    // 一階低通濾波輸出
+    RPControlData.Control_Out_A = _IQmpy(RPControlData.K_Control_2, RPControlData.Control_Out_A_Last) 
+                                + _IQmpy(RPControlData.K_Control_3, RPData_A[RPControlData.Sin_Point]);
+
+    RPControlData.Control_Out_A_Last = RPControlData.Control_Out_A;
+}`,
+    desc: `<strong>功能職責：</strong><br>
+    基於內模原理，消除週期性非線性整流負載產生的 3、5、7、9 等次諧波。<br><br>
+    <strong>工程要點：</strong><br>
+    1. 採用 200 點循環記憶體（10kHz / 50Hz）。<br>
+    2. 超前 8 拍補償被控對象濾波器與控制系統滯後。<br>
+    3. 增益忘卻因子確保高頻穩定性。`
+  },
+  volt: {
+    title: '電壓瞬時值外環 (Instantaneous Voltage Loop)',
+    file: 'User_Function.c #L130-L149',
+    code: `////////////////////////////   电压瞬时值环   ////////////////////////////
+// 比例 (P) 控制器疊加重複控制輸出與直流偏置補償
+Pid_UA_Instant.pid_out = _IQmpy((Pid_UA_Instant.pid_ref - ADInstantData.UInv_A_Instant 
+                       + _IQmpy(RPControlData.Control_Out_A, ControlData.K_RPCtrl) 
+                       + _IQmpy(Pid_UA_DC_Bias.pid_out, ControlData.K_DCBias)), Pid_UA_Instant.Kp);
+
+// 瞬時值輸出限幅
+if(Pid_UA_Instant.pid_out > Pid_UA_Instant.pid_out_max)      Pid_UA_Instant.pid_out = Pid_UA_Instant.pid_out_max;
+else if(Pid_UA_Instant.pid_out < Pid_UA_Instant.pid_out_min) Pid_UA_Instant.pid_out = Pid_UA_Instant.pid_out_min;`,
+    desc: `<strong>功能職責：</strong><br>
+    提供電壓外環極高的動態頻寬，採用純比例 (P) 環路，並整合了 RPControl 諧波補償與 DC Bias 直流偏置消除。<br><br>
+    <strong>工程要點：</strong><br>
+    直流偏置補償能有效防止逆變器輸出變壓器因微弱直流電壓分量而產生偏磁飽和。`
+  },
+  iload: {
+    title: '負載電流前饋 (Load Current Feedforward)',
+    file: 'User_Function.c #L181-L183',
+    code: `// 電流環參考值 = 電壓環輸出 + 負載電流前饋 - 均流補償
+Pid_ILA_Instant.pid_ref = Pid_UA_Instant.pid_out 
+                        + _IQmpy(ControlData.K_I_Load_FrontBack, ADInstantData.ILoad_A_Instant) 
+                        - _IQmpy(ADInstantData.I_Share_A_Instant, ControlData.K_I_Share_FrontBack);`,
+    desc: `<strong>功能職責：</strong><br>
+    當突加重載（如 0% -> 100% 突抽載）時，負載電流前饋直接將抽載量疊加到電感電流參考值，無需等待電壓跌落後再由外環調節。<br><br>
+    <strong>工程效果：</strong><br>
+    動態響應時間由原本的數十毫秒縮短至小於 2ms。`
+  },
+  curr: {
+    title: '電感電流瞬時值內環 (Current Loop with Anti-Windup PID)',
+    file: 'User_Function.c #L185-L192 & User_PID.c',
+    code: `// 電流環回授與 PID 計算
+Pid_ILA_Instant.pid_fdb = ADInstantData.IInv_A_Instant;
+Pid_ILA_Instant.calc(&Pid_ILA_Instant);
+
+// User_PID.c 內部實作
+void pid_USER_calc(PID_USER *v) {
+    v->e = v->pid_ref - v->pid_fdb;
+    v->up = _IQmpy(v->Kp, v->e);
+    v->uprsat = v->up + v->ui + v->ud;
+    // 輸出飽和限制
+    if (v->uprsat > v->pid_out_max) v->pid_out = v->pid_out_max;
+    else if (v->uprsat < v->pid_out_min) v->pid_out = v->pid_out_min;
+    else v->pid_out = v->uprsat;
+
+    // 抗積分飽和反饋 (Anti-windup)
+    v->saterr = v->pid_out - v->uprsat;
+    if ((v->uprsat < v->pid_out_max) && (v->uprsat > v->pid_out_min)) {
+        v->ui = v->ui + _IQmpy(v->Ki, v->up) + _IQmpy(v->Kc, v->saterr);
+    }
+}`,
+    desc: `<strong>功能職責：</strong><br>
+    快速控制電感電流，提供系統阻尼並限制 IGBT 最大峰值電流（保護硬體不炸機）。<br><br>
+    <strong>工程要點：</strong><br>
+    具有 Anti-windup（抗飽和積分回饋 Kc×saterr），防止大擾動時積分飽和造成波形嚴重超調。`
+  },
+  uinv: {
+    title: '逆變電壓前饋 (Inverter Voltage Feedforward)',
+    file: 'User_Function.c #L200-L203',
+    code: `////////////////////////////   逆变电压前馈   ////////////////////////////
+ControlData.Outuut_M_A = Pid_ILA_Instant.pid_out 
+                       + _IQmpy(ControlData.K_U_Inventor_FrontBack, ADInstantData.UInv_A_Instant);`,
+    desc: `<strong>功能職責：</strong><br>
+    解耦 LC 濾波器電容端電壓對電流環的反電動勢影響，使電流環閉環傳遞函數更接近一階純增益環節。`
+  },
+  bus: {
+    title: '直流母線電壓前饋歸一化 (DC Bus Decoupling)',
+    file: 'User_Function.c #L205-L213',
+    code: `// 防止除零操作
+if(BUSData.Udc_ave < _IQ(0.6)) {
+    BUSData.Udc_ave = _IQ(0.6);
+}
+
+// 動態調製比計算 (除以當前直流母線實際電壓)
+ControlData.Modulation_A = _IQmpy(_IQdiv(ControlData.Outuut_M_A, BUSData.Udc_ave), _IQ(2.0));
+ControlData.Modulation_B = _IQmpy(_IQdiv(ControlData.Outuut_M_B, BUSData.Udc_ave), _IQ(2.0));
+ControlData.Modulation_C = _IQmpy(_IQdiv(ControlData.Outuut_M_C, BUSData.Udc_ave), _IQ(2.0));`,
+    desc: `<strong>功能職責：</strong><br>
+    消除直流母線電壓波動（特別是單相負載或整流帶來的 100Hz/120Hz 漣波），直接將漣波在調製度端即時除掉，使輸出交流電壓完全不受母線擾動影響。`
+  },
+  pwm: {
+    title: 'SPWM 調製波生成與死區補償 (Deadband Compensation)',
+    file: 'User_Function.c #L221-L245',
+    code: `////////////////////////////   SPWM波产生   ////////////////////////////
+// 調製度限幅 (-0.98 ~ +0.98)
+if(ControlData.Modulation_A < _IQ(-0.98)) ControlData.Modulation_A = _IQ(-0.98);
+if(ControlData.Modulation_A > _IQ(0.98))  ControlData.Modulation_A = _IQ(0.98);
+
+ControlData.D_A_Phase = _IQmpy(ControlData.Modulation_A, ControlData.Cnt_Fs_Period);
+
+// 寫入 ePWM 比較暫存器 (CMPA) 並加上死區補償
+if(ControlData.D_A_Phase > 0) {
+    EPwm1Regs.CMPA.half.CMPA = (int16)_IQtoIQ15(ControlData.D_A_Phase) + ControlData.DeadZone_Compensate;
+    EPwm2Regs.CMPA.half.CMPA = 3749; // 互補導通控制
+}`,
+    desc: `<strong>功能職責：</strong><br>
+    將計算得到的調製度映射至 DSP ePWM 硬體計數器 CMPA 暫存器，並自動補償 IGBT 上下臂開關死區（Deadband），消除過零點畸變。`
+  }
+};
+
+function selectCtrlBlock(key) {
+  document.querySelectorAll('.block-node').forEach(el => el.classList.remove('active'));
+  let nodeEl = document.getElementById('node-' + key);
+  if(nodeEl) nodeEl.classList.add('active');
+
+  let item = CTRL_BLOCKS[key];
+  if(!item) return;
+
+  document.getElementById('ctrlBlockName').textContent = item.title;
+  document.getElementById('ctrlSourceFile').textContent = item.file;
+  document.getElementById('ctrlCodeView').innerHTML = '<pre>' + escapeHtml(item.code) + '</pre>';
+  document.getElementById('ctrlBlockExplanation').innerHTML = item.desc;
+}
+
+function escapeHtml(str) {
+  return str.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+
+// 視窗尺寸改變時自動重繪
+window.addEventListener('resize', () => renderUI());
+
+// 主動畫循環
+function mainLoop() {
+  if(!STATE.paused) {
+    simStep();
+  }
+  renderUI();
+  requestAnimationFrame(mainLoop);
+}
+
+// 啟動主循環
+requestAnimationFrame(mainLoop);
+</script>
+</body>
+</html>
